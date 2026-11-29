@@ -28,8 +28,10 @@ export function cognitoClient(config: AuthConfig): client.Configuration {
       undefined,
       client.None(),
     );
-    // FetchBody's Uint8Array<ArrayBufferLike> is wider than the DOM BodyInit type; the runtime value is valid.
-    configuration[client.customFetch] = (url, options) => fetch(url, { ...options, body: options.body as BodyInit, cache: 'no-store' });
+    // no-store on every Cognito call. Uint8Array bodies are copied because fetch sends
+    // SharedArrayBuffer-backed bytes as text.
+    configuration[client.customFetch] = (url, { body, ...init }) =>
+      fetch(url, { ...init, body: body instanceof Uint8Array ? body.slice() : body, cache: 'no-store' });
     client.enableNonRepudiationChecks(configuration);
     configurations.set(key, configuration);
   }
