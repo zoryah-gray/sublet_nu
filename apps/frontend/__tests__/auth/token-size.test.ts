@@ -1,17 +1,14 @@
 // @vitest-environment node
-// Cookie size budget: worst-case Cognito tokens must fit their cookies with room to
-// spare. Browsers silently drop a cookie over 4,096 bytes, which shows up as a login
-// loop, not an error. The fixture is the contract: when a mapped attribute
+// Worst-case Cognito tokens must fit their cookies. When a mapped attribute
 // (auth-stack.ts attributeMapping) or a Cognito group is added, add it here too.
 
 import { generateKeyPair, SignJWT, type JWTPayload } from 'jose';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { TOKEN_COOKIE_WARN_BYTES } from '@/app/lib/auth/cookies';
 
-// Longest values worth planning for (Google allows longer, but these are generous).
 const LONG_NAME = 'Maximiliana Alexandrina Featherstonehaugh-Montgomery';
 const LONG_EMAIL = 'maximiliana.alexandrina.featherstonehaugh2029@u.northwestern.edu';
-// Groups and custom attributes the app defines. None exist yet; these are headroom placeholders.
+// Placeholders for headroom; the app defines no groups or custom attributes yet.
 const GROUPS = ['admin', 'moderator', 'verified-student', 'northwestern', 'beta-tester'];
 const CUSTOM_ATTRIBUTES = { 'custom:campus': 'northwestern' };
 

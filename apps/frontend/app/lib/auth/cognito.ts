@@ -1,7 +1,5 @@
-// Cognito's OAuth endpoints, through openid-client (OpenID Certified relying party).
-// The library owns the protocol checks: PKCE, state, nonce, the RFC 9207 `iss`
-// response parameter, and ID-token claims and signature. Access tokens are still
-// verified by tokens.ts, because openid-client doesn't validate them.
+// Cognito's OAuth endpoints via openid-client, which owns PKCE, state, nonce, `iss`
+// and ID-token checks. Access tokens are verified in tokens.ts.
 
 import * as client from 'openid-client';
 import { callbackUrlFor, issuerFor, type AuthConfig } from './config';
@@ -10,15 +8,9 @@ import type { SessionTokens } from './cookies';
 const configurations = new Map<string, client.Configuration>();
 
 /**
- * openid-client configuration for the pool and app client. Input: config. Output: Configuration.
- *
- * Built from static metadata (the same endpoints Cognito's discovery document
- * lists), so there's no discovery fetch per server instance. One per pool + client
- * per instance, like the JWKS cache in tokens.ts.
- * - None(): public PKCE client, no secret.
- * - Non-repudiation checks: openid-client otherwise trusts TLS and skips the ID
- *   token's signature on token-endpoint responses.
- * - Every fetch is cache: 'no-store', so token responses never touch Next's data cache.
+ * Cached openid-client configuration for the pool and app client. Input: config. Output: Configuration.
+ * Static metadata, so no discovery fetch. Non-repudiation checks are required: without
+ * them openid-client skips the ID-token signature on token-endpoint responses.
  */
 export function cognitoClient(config: AuthConfig): client.Configuration {
   const key = `${issuerFor(config)}|${config.clientId}|${config.cognitoDomain}`;
@@ -36,7 +28,8 @@ export function cognitoClient(config: AuthConfig): client.Configuration {
       undefined,
       client.None(),
     );
-    configuration[client.customFetch] = (url, options) => fetch(url, { ...options, cache: 'no-store' });
+    // FetchBody's Uint8Array<ArrayBufferLike> is wider than the DOM BodyInit type; the runtime value is valid.
+    configuration[client.customFetch] = (url, options) => fetch(url, { ...options, body: options.body as BodyInit, cache: 'no-store' });
     client.enableNonRepudiationChecks(configuration);
     configurations.set(key, configuration);
   }
@@ -74,19 +67,17 @@ function toSessionTokens(response: client.TokenEndpointResponse): SessionTokens 
 }
 
 /**
- * Validates the callback and exchanges the code (+ PKCE verifier) for tokens.
- * Input: config, the callback's query params, the login values from the cookie.
- * Output: tokens and the verified ID-token `sub`. Throws on any state, nonce, `iss`
- * or ID-token failure, before the exchange when the authorization response itself is wrong.
+ * Validates the callback and exchanges the code for tokens.
+ * Input: config, callback query params, login values from the cookie.
+ * Output: tokens and the ID-token `sub`. Throws on any state, nonce, `iss` or ID-token failure.
  */
 export async function exchangeCode(
   config: AuthConfig,
   params: URLSearchParams,
   login: { state: string; verifier: string; nonce: string },
 ): Promise<{ tokens: SessionTokens; sub: string }> {
-  // Rebuilt on APP_URL with only the parameters a code response defines: the request
-  // URL's host can differ behind Vercel's proxy, and unrelated params (e.g. an injected
-  // id_token) would otherwise be read as a hybrid-flow response.
+  // Rebuilt on APP_URL (the request host differs behind Vercel's proxy) with only
+  // code-flow params; a stray id_token would be read as a hybrid-flow response.
   const callbackUrl = new URL(callbackUrlFor(config));
   for (const name of ['code', 'state', 'iss']) {
     const value = params.get(name);
@@ -120,8 +111,7 @@ export async function revokeRefreshToken(config: AuthConfig, refreshToken: strin
 
 /**
  * Hosted-UI logout URL; logout_uri must match the client's logoutUrls exactly.
- * Hand-built because Cognito's /logout takes client_id + logout_uri, not the OIDC
- * RP-initiated logout parameters openid-client's buildEndSessionUrl sends.
+ * Hand-built: Cognito's /logout isn't OIDC RP-initiated logout.
  */
 export function buildLogoutUrl(config: AuthConfig): URL {
   const url = new URL(`${config.cognitoDomain}/logout`);

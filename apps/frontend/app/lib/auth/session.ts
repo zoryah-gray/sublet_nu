@@ -1,5 +1,4 @@
-// Decides what proxy.ts does with a request's session cookies. Pure (no Next
-// imports), so every branch is easy to reason about and test.
+// Decides what proxy.ts does with a request's session cookies. No Next imports, so it's easy to test.
 
 import { refreshTokens } from './cognito';
 import type { AuthConfig } from './config';
@@ -12,16 +11,11 @@ export type SessionDecision =
   | { kind: 'unauthenticated' };
 
 /**
- * Resolves a request's session.
- *
- * Input: access/refresh cookie values, config. Output: proceed, refreshed (new
- * tokens), or unauthenticated.
- * - no access token → unauthenticated
- * - valid → proceed (no refresh, no cookie writes)
- * - expired → refresh once; failure, a refreshed token that doesn't verify, or one
- *   too large for its cookie → unauthenticated
- * - invalid (bad signature, malformed, wrong claims) → unauthenticated, with NO
- *   refresh: a trust failure means nothing in this cookie set can be trusted
+ * Resolves a request's session. Input: access/refresh cookie values, config.
+ * Output: proceed, refreshed (new tokens), or unauthenticated.
+ * - valid → proceed
+ * - expired → refresh once; any failure or oversized token → unauthenticated
+ * - missing or invalid → unauthenticated, never refreshed (nothing in a forged cookie set is trusted)
  */
 export async function resolveSession(
   cookies: { accessToken?: string; refreshToken?: string },

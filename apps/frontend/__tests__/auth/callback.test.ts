@@ -10,6 +10,7 @@ import { accessToken, idToken, setCookieLine, setupKeys, stubAuthEnv, stubCognit
 
 const PKCE = { state: 'state-abc', verifier: 'verifier-xyz', nonce: 'nonce-123' };
 const REFRESH_TOKEN = 'refresh-token-opaque-value';
+const TOKEN_COOKIES = ['subletnu-access', 'subletnu-id', 'subletnu-refresh'];
 
 /** Callback request. Input: query string, cookie prefix, whether to send the PKCE cookie. */
 function callbackRequest(query: string, { prefix = '', withPkce = true } = {}): NextRequest {
@@ -17,11 +18,7 @@ function callbackRequest(query: string, { prefix = '', withPkce = true } = {}): 
   return new NextRequest(`http://localhost:3000/api/auth/callback/cognito?${query}`, { headers });
 }
 
-/**
- * Stubs a successful code exchange. Input: ID-token nonce, token overrides.
- * Output: issued tokens and recorded calls. Shaped like Cognito's real response
- * (token_type included, which openid-client requires).
- */
+/** Stubs a successful code exchange. Input: ID-token nonce, token overrides. Output: tokens and recorded calls. */
 async function stubExchange(nonce = PKCE.nonce, { access, id }: { access?: string; id?: string } = {}) {
   const tokens = { access: access ?? (await accessToken()), id: id ?? (await idToken({ nonce })) };
   const calls = stubCognitoFetch(() =>
@@ -29,8 +26,6 @@ async function stubExchange(nonce = PKCE.nonce, { access, id }: { access?: strin
   );
   return { tokens, calls };
 }
-
-const TOKEN_COOKIES = ['subletnu-access', 'subletnu-id', 'subletnu-refresh'];
 
 /** Asserts a failed login: /login?error=failed and no token cookie set (only cleared PKCE). */
 function expectFailedWithoutTokens(response: Response): void {

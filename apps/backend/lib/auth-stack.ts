@@ -190,8 +190,8 @@ export class AuthStack extends cdk.Stack {
       clientSecretValue: googleClientSecret,
       // profile is what makes Google return name / given_name / family_name.
       scopes: ['openid', 'email', 'profile'],
-      // Every mapped attribute lands in the ID-token cookie (4 KB browser limit). Adding
-      // one, or a Cognito group, means updating apps/frontend/__tests__/auth/token-size.test.ts.
+      // Mapped attributes land in the ID-token cookie (4 KB limit); update
+      // apps/frontend/__tests__/auth/token-size.test.ts when adding one or a group.
       attributeMapping: {
         email: cognito.ProviderAttribute.GOOGLE_EMAIL,
         emailVerified: cognito.ProviderAttribute.GOOGLE_EMAIL_VERIFIED,

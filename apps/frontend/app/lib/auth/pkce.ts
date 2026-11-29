@@ -1,8 +1,5 @@
-// The login cookie: one-time values created by /api/auth/login and checked by the
-// callback. PKCE: Cognito only releases tokens to whoever holds the verifier behind
-// the challenge it saw. state: the callback must belong to a login this browser
-// started (login CSRF). nonce: the ID token must have been minted for this login
-// (replay). The values come from openid-client (cognito.ts), which also checks them.
+// The login cookie: one-time state (login CSRF), PKCE verifier and nonce (ID-token
+// replay), set by /api/auth/login and checked by openid-client in the callback.
 
 export interface PkceSession {
   state: string;
