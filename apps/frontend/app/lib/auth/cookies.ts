@@ -53,6 +53,29 @@ export function setSessionCookies(jar: ResponseCookies, tokens: SessionTokens): 
   if (tokens.refreshToken) jar.set(names.refresh, tokens.refreshToken, cookieOptions());
 }
 
+// Browsers silently drop a cookie over 4,096 bytes (name + value). A dropped token
+// cookie would send the user round the login loop with no error, so tokens near the
+// limit are logged and tokens past MAX are refused. Computed sizes today: access
+// ~1.1 KB, ID ~1.4–1.7 KB (__tests__/auth/token-size.test.ts).
+export const TOKEN_COOKIE_WARN_BYTES = 3000;
+export const TOKEN_COOKIE_MAX_BYTES = 3800;
+
+/**
+ * Checks every token against the cookie size budget.
+ * Input: tokens. Output: true if all fit.
+ * Logs the cookie name and length (never the value) for any token over the warn size.
+ */
+export function tokensFitInCookies(tokens: SessionTokens): boolean {
+  let fits = true;
+  for (const [cookie, value] of Object.entries(tokens)) {
+    // JWTs and Cognito refresh tokens are ASCII, so length = bytes.
+    if (!value || value.length <= TOKEN_COOKIE_WARN_BYTES) continue;
+    console.warn(JSON.stringify({ event: 'auth-token-large', cookie, bytes: value.length }));
+    if (value.length > TOKEN_COOKIE_MAX_BYTES) fits = false;
+  }
+  return fits;
+}
+
 /** Marks a response uncacheable: anything that sets or clears session cookies must never be stored by a CDN or browser cache. */
 export function noStore<T extends NextResponse>(response: T): T {
   response.headers.set('Cache-Control', 'no-store');

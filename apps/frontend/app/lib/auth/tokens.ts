@@ -64,11 +64,12 @@ export async function verifyAccessToken(token: string, config: AuthConfig): Prom
 }
 
 /**
- * Verifies a Cognito ID token pinned to this pool (`iss`) and app client (`aud`).
- * Input: token, config, and the login nonce when verifying a fresh login.
- * Output: claims. Throws on any failure, including expiry.
+ * Verifies a Cognito ID token read back from its cookie, pinned to this pool (`iss`)
+ * and app client (`aud`). The cookie came from the browser, so the signature is
+ * checked on every read. Fresh logins are checked by openid-client instead (cognito.ts).
+ * Input: token, config. Output: claims. Throws on any failure, including expiry.
  */
-export async function verifyIdToken(token: string, config: AuthConfig, nonce?: string): Promise<JWTPayload> {
+export async function verifyIdToken(token: string, config: AuthConfig): Promise<JWTPayload> {
   const { payload } = await jwtVerify(token, cognitoKeySet(config), {
     issuer: issuerFor(config),
     audience: config.clientId,
@@ -76,6 +77,5 @@ export async function verifyIdToken(token: string, config: AuthConfig, nonce?: s
     requiredClaims: ['exp', 'iat', 'sub', 'token_use'],
   });
   if (payload.token_use !== 'id') throw new Error('Not an ID token');
-  if (nonce !== undefined && payload.nonce !== nonce) throw new Error('ID token nonce mismatch');
   return payload;
 }

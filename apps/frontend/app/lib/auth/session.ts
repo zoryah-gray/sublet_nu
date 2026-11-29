@@ -3,7 +3,7 @@
 
 import { refreshTokens } from './cognito';
 import type { AuthConfig } from './config';
-import type { SessionTokens } from './cookies';
+import { tokensFitInCookies, type SessionTokens } from './cookies';
 import { verifyAccessToken } from './tokens';
 
 export type SessionDecision =
@@ -18,7 +18,8 @@ export type SessionDecision =
  * tokens), or unauthenticated.
  * - no access token → unauthenticated
  * - valid → proceed (no refresh, no cookie writes)
- * - expired → refresh once; failure, or a refreshed token that doesn't verify → unauthenticated
+ * - expired → refresh once; failure, a refreshed token that doesn't verify, or one
+ *   too large for its cookie → unauthenticated
  * - invalid (bad signature, malformed, wrong claims) → unauthenticated, with NO
  *   refresh: a trust failure means nothing in this cookie set can be trusted
  */
@@ -35,7 +36,7 @@ export async function resolveSession(
   try {
     const tokens = await refreshTokens(config, cookies.refreshToken);
     const refreshed = await verifyAccessToken(tokens.accessToken, config);
-    return refreshed.status === 'valid' ? { kind: 'refreshed', tokens } : { kind: 'unauthenticated' };
+    return refreshed.status === 'valid' && tokensFitInCookies(tokens) ? { kind: 'refreshed', tokens } : { kind: 'unauthenticated' };
   } catch {
     return { kind: 'unauthenticated' };
   }

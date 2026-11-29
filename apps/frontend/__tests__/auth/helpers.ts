@@ -51,13 +51,13 @@ export function accessToken(overrides: JWTPayload = {}, options?: { attacker?: b
   );
 }
 
-/** Cognito-shaped ID token. Input: claim overrides (e.g. nonce). Output: JWT. */
-export function idToken(overrides: JWTPayload = {}): Promise<string> {
+/** Cognito-shaped ID token. Input: claim overrides (e.g. nonce), options. Output: JWT. */
+export function idToken(overrides: JWTPayload = {}, options?: { attacker?: boolean }): Promise<string> {
   const iat = nowSeconds();
   return sign({
     iss: ISSUER, sub: 'user-sub-1', aud: TEST_ENV.COGNITO_CLIENT_ID, token_use: 'id', iat, exp: iat + 3600,
     email: 'ag2021@u.northwestern.edu', name: 'Ally Goodman', ...overrides,
-  });
+  }, options);
 }
 
 /** Re-encodes a JWT's payload without re-signing it. Input: token, claim changes. Output: tampered JWT. */
