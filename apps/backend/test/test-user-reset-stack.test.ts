@@ -22,7 +22,7 @@ describe('TestUserResetStack', () => {
   it('runs the delete handler as migrator_role with ENVIRONMENT=dev', () => {
     synth('dev').hasResourceProperties('AWS::Lambda::Function', {
       Handler: 'users_delete_one.lambda_handler',
-      Environment: { Variables: Match.objectLike({ ENVIRONMENT: 'dev', DB_USER: 'migrator_role' }) },
+      Environment: { Variables: Match.objectLike({ ENVIRONMENT: 'dev', DB_USER: 'migrator_role', DB_CONNECT_TIMEOUT: '10' }) },
     });
   });
 

@@ -75,7 +75,7 @@ function_error=$(aws lambda invoke --region "$REGION" --function-name "$function
   --cli-binary-format raw-in-base64-out --payload "{\"email\":\"$email\"}" \
   --query FunctionError --output text "$result")
 if [[ "$function_error" != None ]]; then
-  echo "UsersDeleteOneFn failed. Cognito untouched. Check its CloudWatch logs." >&2
+  echo "UsersDeleteOneFn failed. Cognito untouched; rerunning is safe. Check its CloudWatch logs." >&2
   exit 1
 fi
 status=$(sed -nE 's/.*"status": *"([a-z_]+)".*/\1/p' "$result")

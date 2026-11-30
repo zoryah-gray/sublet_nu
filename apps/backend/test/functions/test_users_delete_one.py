@@ -128,12 +128,18 @@ def test_database_errors_are_generic_and_never_expose_postgres_detail(connect) -
     assert conn.closed
 
 
-def test_connection_failure_is_generic(monkeypatch: pytest.MonkeyPatch, connect) -> None:
+@pytest.mark.parametrize('message, kind', [
+    ('connection to server at "db.internal" (10.0.3.7), port 5432 failed: timeout expired', 'timeout'),
+    ('connection to server at "db.internal" (10.0.3.7), port 5432 failed: FATAL:  PAM authentication failed for user "migrator_role"', 'auth'),
+    ('could not translate host name "db.internal" to address', 'other'),
+])
+def test_connection_failure_is_generic_and_logs_only_its_kind(monkeypatch: pytest.MonkeyPatch, connect, capsys, message, kind) -> None:
     def refuse():
-        raise psycopg2.OperationalError('could not connect to server at db.internal')
+        raise psycopg2.OperationalError(message)
     monkeypatch.setattr(users_delete_one, 'get_db_connection', refuse)
     with pytest.raises(Exception, match='^UsersDeleteOneFn failed'):
         users_delete_one.lambda_handler({'email': 'test@northwestern.edu'}, None)
+    assert capsys.readouterr().out.strip() == f'Connect failed: {kind}'
 
 
 def test_more_than_one_row_rolls_back(connect) -> None:

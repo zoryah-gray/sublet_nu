@@ -23,6 +23,20 @@ class TooManyRows(Exception):
     """More than one row matched; raised inside the transaction so it rolls back."""
 
 
+def connect_failure_kind(error: psycopg2.OperationalError) -> str:
+    """Classifies a connection failure without logging its text.
+
+    Input: error from get_db_connection (no query has run, so it holds no row data).
+    Output: 'timeout', 'auth' or 'other'.
+    """
+    message = str(error).lower()
+    if 'timeout expired' in message:
+        return 'timeout'
+    if 'authentication' in message or 'password' in message:
+        return 'auth'
+    return 'other'
+
+
 def lambda_handler(event, context):
     """Deletes the users row for event['email'].
 
@@ -37,9 +51,13 @@ def lambda_handler(event, context):
     if not isinstance(email, str) or len(email) > EMAIL_MAX_LENGTH or not EMAIL_PATTERN.fullmatch(email):
         return {'status': 'invalid_email', 'deleted': 0}
 
-    conn = None
     try:
         conn = get_db_connection()
+    except psycopg2.OperationalError as e:
+        print(f'Connect failed: {connect_failure_kind(e)}')
+        raise Exception(GENERIC_FAILURE) from None
+
+    try:
         with conn:
             with conn.cursor() as cur:
                 # post_confirmation.py stores emails lowercased.
@@ -58,8 +76,7 @@ def lambda_handler(event, context):
         print(f'Delete failed: {type(e).__name__}')
         raise Exception(GENERIC_FAILURE) from None
     finally:
-        if conn is not None:
-            conn.close()
+        conn.close()
 
     print(f'Deleted {deleted} users row(s)')
     return {'status': 'deleted' if deleted else 'not_found', 'deleted': deleted}
