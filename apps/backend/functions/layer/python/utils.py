@@ -1,5 +1,7 @@
 """Shared Lambda helpers, shipped as a Lambda Layer and imported as `utils`."""
+import json
 import os
+import time
 from functools import cache
 
 import boto3
@@ -15,6 +17,10 @@ aws_region = os.environ.get('AWS_REGION')
 db_connect_timeout = int(os.environ.get('DB_CONNECT_TIMEOUT') or 3)
 # Amazon's public RDS root CAs (https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem).
 RDS_CA_BUNDLE = os.path.join(os.path.dirname(__file__), 'rds-global-bundle.pem')
+
+# True until this container's first successful connection: separates cold-start
+# connect times from warm ones in the db-connect log.
+_cold = True
 
 
 @cache
@@ -41,29 +47,28 @@ def get_db_connection() -> connection:
 
     Output: open psycopg2 connection. verify-full checks the server certificate
     and hostname, so the IAM token is never sent to an impostor.
+    Logs {"event":"db-connect","token_ms","connect_ms","cold"} on success; numbers only.
     """
-    return psycopg2.connect(
+    global _cold
+    started = time.perf_counter()
+    token = get_auth_token()
+    token_done = time.perf_counter()
+    conn = psycopg2.connect(
         host=db_host,
         user=db_user,
-        password=get_auth_token(),
+        password=token,
         database=db_name,
         port=db_port,
         sslmode='verify-full',
         sslrootcert=RDS_CA_BUNDLE,
         connect_timeout=db_connect_timeout,
     )
+    print(json.dumps({
+        'event': 'db-connect',
+        'token_ms': round((token_done - started) * 1000),
+        'connect_ms': round((time.perf_counter() - token_done) * 1000),
+        'cold': _cold,
+    }))
+    _cold = False
+    return conn
 
-
-def avatar_initials(full_name: str | None, display_name: str) -> str:
-    """Derives avatar initials at read time; never stored.
-
-    Input: full_name (nullable), display_name. Output: first letters of the first
-    and last words of full_name ("Ally Goodman" -> "AG"); if full_name is NULL or
-    blank, the first letter of display_name ("allygoodman" -> "A").
-    """
-    words = (full_name or '').split()
-    if not words:
-        return display_name[:1].upper()
-    if len(words) == 1:
-        return words[0][0].upper()
-    return (words[0][0] + words[-1][0]).upper()

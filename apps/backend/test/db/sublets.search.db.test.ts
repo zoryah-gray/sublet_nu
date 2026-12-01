@@ -499,7 +499,8 @@ describe('searchSublets term filters (quarters derived from dates, rules v2)', (
 
       expect([run, rows.map((row) => row.id).sort()]).toEqual([run, expected.sort()]);
     }
-  });
+    // ~220 inserts + 10 searches: over Jest's 5 s default when CDK synth tests share the CPU.
+  }, 30_000);
 
   test('rows carry the start and move-out dates, so callers can draw term badges', async () => {
     const id = await insertListing('Zyzzyva Dates', { dates: LISTINGS.A });

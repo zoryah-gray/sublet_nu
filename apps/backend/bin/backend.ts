@@ -7,6 +7,9 @@ import { MigrationStack } from '../lib/migration-stack';
 import { BootstrapMigratorRoleStack } from '../lib/bootstrap-migrator-role-stack';
 import { UsersTableCheckStack } from '../lib/users-table-check-stack';
 import { TestUserResetStack } from '../lib/test-user-reset-stack';
+import { MonitoringStack } from '../lib/monitoring-stack';
+import { ReconcileStack } from '../lib/reconcile-stack';
+import { RoleSettingsStack } from '../lib/role-settings-stack';
 
 const app = new cdk.App();
 
@@ -15,7 +18,7 @@ const app = new cdk.App();
 // from the CLI credentials in use.
 const env: cdk.Environment = { account: process.env.CDK_DEFAULT_ACCOUNT, region: 'us-east-2' };
 
-new BackendStack(app, 'BackendStack', { env });
+const backend = new BackendStack(app, 'BackendStack', { env });
 
 // Required, no default: a missing value must not deploy dev settings (gmail
 // sign-ups, localhost callbacks) into the production account.
@@ -48,6 +51,33 @@ const auth = new AuthStack(app, `SubletNU-Auth-${environment}`, {
   vpc: data.vpc,
   dbInstance: data.dbInstance,
 });
+
+new MonitoringStack(app, `SubletNU-Monitoring-${environment}`, {
+  env,
+  alertsTopic: backend.billingAlertsTopic,
+  dbInstance: data.dbInstance,
+  provisionUserFn: auth.provisionUserFn,
+  provisionUserLogGroup: auth.provisionUserLogGroup,
+  userPool: auth.userPool,
+  userPoolClient: auth.userPoolClient,
+});
+
+// Permanent and read-only; scripts/reconcile-users.sh invokes it (monthly in CI).
+new ReconcileStack(app, `SubletNU-Reconcile-${environment}`, {
+  env,
+  vpc: data.vpc,
+  dbInstance: data.dbInstance,
+});
+
+// ONE-TIME, destroy after use (see lib/role-settings-stack.ts). Only in the app
+// with -c roleSettings=true, so `cdk deploy --all` (CI) never creates it.
+if (app.node.tryGetContext('roleSettings') === 'true') {
+  new RoleSettingsStack(app, `SubletNU-RoleSettings-${environment}`, {
+    env,
+    vpc: data.vpc,
+    dbInstance: data.dbInstance,
+  });
+}
 
 // THROWAWAY, destroy after use (see lib/users-table-check-stack.ts). Only in the
 // app with -c usersTableCheck=true, so `cdk deploy --all` (CI) never creates it.

@@ -12,6 +12,9 @@ import { Construct } from 'constructs';
  * the AWS account associated with the SubletNU project.
  */
 export class BackendStack extends cdk.Stack {
+  // Also the destination for MonitoringStack's CloudWatch alarms.
+  readonly billingAlertsTopic: sns.Topic;
+
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
     super(scope, id, props);
 
@@ -22,7 +25,7 @@ export class BackendStack extends cdk.Stack {
       throw new Error('Set alertEmail via -c alertEmail=... or the ALERT_EMAIL env var');
     }
 
-    const billingAlertsTopic = new sns.Topic(this, 'BillingAlertsTopic', {
+    const billingAlertsTopic = this.billingAlertsTopic = new sns.Topic(this, 'BillingAlertsTopic', {
       topicName: 'subletnu-billing-alerts',
     });
     billingAlertsTopic.addSubscription(new subscriptions.EmailSubscription(alertEmail));
@@ -31,6 +34,20 @@ export class BackendStack extends cdk.Stack {
         sid: 'AllowBudgetsPublish',
         effect: iam.Effect.ALLOW,
         principals: [new iam.ServicePrincipal('budgets.amazonaws.com')],
+        actions: ['sns:Publish'],
+        resources: [billingAlertsTopic.topicArn],
+        conditions: {
+          StringEquals: { 'aws:SourceAccount': cdk.Aws.ACCOUNT_ID },
+        },
+      })
+    );
+    // A custom topic policy replaces the default one, so CloudWatch alarms need their
+    // own statement. SourceAccount keeps other accounts' alarms from publishing here.
+    billingAlertsTopic.addToResourcePolicy(
+      new iam.PolicyStatement({
+        sid: 'AllowCloudWatchAlarmsPublish',
+        effect: iam.Effect.ALLOW,
+        principals: [new iam.ServicePrincipal('cloudwatch.amazonaws.com')],
         actions: ['sns:Publish'],
         resources: [billingAlertsTopic.topicArn],
         conditions: {

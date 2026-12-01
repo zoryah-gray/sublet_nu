@@ -89,13 +89,14 @@ RDS sits in isolated subnets, so migrations there run through
 logs in as **`migrator_role`** with an IAM token and applies every pending file
 bundled from `db/migrations/` in one transaction (`pgmigrations` tracks them).
 
-Three Postgres credentials, each with one job:
+Four Postgres credentials, each with one job:
 
 | Role | Can | Used by |
 | --- | --- | --- |
 | `app_user` | `SELECT, INSERT` on `users` only | `ProvisionUserFn` (runtime) |
+| `reconcile_reader` | `SELECT (cognito_sub, deleted_at)` on `users` only | `UsersSubsListFn` (monthly reconcile) |
 | `migrator_role` | `CREATE` on schema `public`; owns what migrations create | `MigrationRunnerFn` |
-| master (`postgres`) | everything | **once**, by the bootstrap stack below |
+| master (`postgres`) | everything | **once each**, by the bootstrap and role-settings stacks |
 
 `migrator_role` is separate from `app_user` so a bug or injection in the app
 can't alter the schema, and separate from the master user so the routine

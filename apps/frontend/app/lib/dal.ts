@@ -46,7 +46,8 @@ export async function requireSession(): Promise<{ sub: string }> {
  * Output: SessionUser, or null when signed out or the ID token doesn't verify.
  * The ID token is verified (signature, iss, aud, token_use) and must carry the
  * verified access token's sub, so its email/name can be trusted, not just displayed.
- * Initials fall back to the email's first letter (= display_name's, which derives from it).
+ * Initials fall back to the email's local part, which display_name derives from;
+ * HANDOFF 2 passes the real display_name once the API returns it.
  */
 export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   const session = await verifySession();
@@ -57,7 +58,13 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
     const claims = await verifyIdToken(idToken, getAuthConfig());
     if (claims.sub !== session.sub || typeof claims.email !== 'string') return null;
     const fullName = typeof claims.name === 'string' && claims.name.trim() ? claims.name.trim() : null;
-    return { sub: session.sub, fullName, email: claims.email, avatarInitials: avatarInitials(fullName, claims.email) };
+    const initials = avatarInitials({
+      givenName: typeof claims.given_name === 'string' ? claims.given_name : null,
+      familyName: typeof claims.family_name === 'string' ? claims.family_name : null,
+      fullName,
+      displayName: claims.email.split('@')[0],
+    });
+    return { sub: session.sub, fullName, email: claims.email, avatarInitials: initials };
   } catch {
     return null;
   }

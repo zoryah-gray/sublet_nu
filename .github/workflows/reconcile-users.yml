@@ -1,0 +1,33 @@
+name: Reconcile users
+
+# Monthly check that every Cognito user has a users row (and vice versa).
+# The repo is public, so this job prints counts only; a mismatch fails the job
+# (GitHub emails the failure). Run apps/backend/scripts/reconcile-users.sh dev
+# locally to see which subs.
+on:
+  schedule:
+    - cron: '0 14 1 * *'
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  reconcile:
+    name: Reconcile Cognito users with users rows (dev)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502
+        with:
+          role-to-assume: arn:aws:iam::867344439709:role/github-oidc-role-policy
+          aws-region: us-east-2
+
+      - name: Compare Cognito and the users table
+        run: scripts/reconcile-users.sh --counts-only dev

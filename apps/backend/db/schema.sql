@@ -1,6 +1,6 @@
 -- SubletNU — schema.sql (Not applied as a migration)
 -- Hand-maintained snapshot of the schema AFTER the latest migration in
--- db/migrations/ (currently 1793519637032_users-auth-identity). The migrations
+-- db/migrations/ (currently 1796101774482_ensure-user-function). The migrations
 -- are what actually build the database; keep this file in sync with them.
 -- Conventions per .claude/docs/sql.md: snake_case, plural tables, timestamptz UTC,
 --
@@ -17,6 +17,35 @@
 
 
 -- ─────────────────────────────────────────────────────────────────────────────
+-- campuses
+-- ─────────────────────────────────────────────────────────────────────────────
+-- Seeded: Northwestern University (northwestern.edu, subdomains) and the dev
+-- environment's Gmail campus (gmail.com, exact). Mirrors pre_sign_up.py's domain rule.
+CREATE TABLE campuses (
+  id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name              text NOT NULL,
+  email_domain      text NOT NULL UNIQUE CHECK (email_domain = lower(email_domain)),
+  allows_subdomains boolean NOT NULL DEFAULT false   -- true: u.northwestern.edu matches northwestern.edu
+);
+
+-- Where a campus's listings may be. Several boxes per campus; a point is valid
+-- inside any. Checked in db/repositories/campuses.ts (a CHECK can't join tables).
+CREATE TABLE campus_coordinate_bounds (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  campus_id  uuid NOT NULL REFERENCES campuses(id) ON DELETE RESTRICT,
+  min_lat    numeric NOT NULL,
+  max_lat    numeric NOT NULL,
+  min_lng    numeric NOT NULL,
+  max_lng    numeric NOT NULL,
+  CONSTRAINT campus_coordinate_bounds_lat_valid CHECK (min_lat >= -90 AND max_lat <= 90 AND min_lat < max_lat),
+  CONSTRAINT campus_coordinate_bounds_lng_valid CHECK (min_lng >= -180 AND max_lng <= 180 AND min_lng < max_lng)
+);
+CREATE INDEX campus_coordinate_bounds_campus_id_idx ON campus_coordinate_bounds (campus_id);
+
+-- campus_for_email(email) -> campuses.id or NULL: exact domain, or a subdomain when
+-- allows_subdomains; the longest matching domain wins.
+
+-- ─────────────────────────────────────────────────────────────────────────────
 -- users
 -- ─────────────────────────────────────────────────────────────────────────────
 CREATE TABLE users (
@@ -29,8 +58,12 @@ CREATE TABLE users (
   bio           text NOT NULL DEFAULT '',
   is_public     boolean NOT NULL DEFAULT false,
   created_at    timestamptz NOT NULL DEFAULT now(),  -- frontend's `joinedAt` — renamed at the repository/DTO layer, not here
-  deleted_at    timestamptz                      -- soft-delete marker. NULL = active account.
+  deleted_at    timestamptz,                     -- soft-delete marker. NULL = active account.
+  campus_id     uuid REFERENCES campuses(id) ON DELETE RESTRICT   -- from the email domain; nullable until the contract migration sets NOT NULL
 );
+
+-- ensure_user(sub, email, full_name) -> users.id: find-or-create by cognito_sub
+-- (1796101774482_ensure-user-function). The only code that creates users rows.
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- sublets
@@ -107,11 +140,13 @@ CREATE TABLE sublets (
     AND upper(availability_date_range) - lower(availability_date_range) >= 2   -- end_date > start_date
   ),
   -- geography itself only guards type + SRID: out-of-range lat/lng are silently
-  -- WRAPPED (95° -> 85°), EMPTY and NaN pass. The service-area box catches all three.
-  CONSTRAINT sublets_coordinates_valid CHECK (
+  -- WRAPPED (95° -> 85°), EMPTY and NaN pass. This catches EMPTY and NaN on any
+  -- campus; the owner's campus bounds (db/repositories/campuses.ts, on raw lat/lng
+  -- before conversion) catch wrapping and out-of-area points.
+  CONSTRAINT sublets_coordinates_sane CHECK (
     NOT ST_IsEmpty(coordinates::geometry)
-    AND ST_Y(coordinates::geometry) BETWEEN 41.6 AND 42.2      -- Chicagoland (Evanston + Chicago campus)
-    AND ST_X(coordinates::geometry) BETWEEN -88.0 AND -87.5
+    AND ST_Y(coordinates::geometry) BETWEEN -90 AND 90
+    AND ST_X(coordinates::geometry) BETWEEN -180 AND 180
   )
 );
 
@@ -266,7 +301,9 @@ CREATE TABLE messages (
   thread_id   uuid NOT NULL REFERENCES message_threads(id) ON DELETE RESTRICT,
   sender_id   uuid NOT NULL REFERENCES users(id)           ON DELETE RESTRICT,
   body        text NOT NULL,
-  created_at  timestamptz NOT NULL DEFAULT now()
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  client_request_id text,                 -- idempotency key for a retried send (ADR 9). Permanently nullable; NULLs never conflict
+  CONSTRAINT messages_sender_client_request_key UNIQUE (sender_id, client_request_id)
 );
 
 CREATE INDEX messages_thread_id_created_at_idx ON messages(thread_id, created_at);  -- "fetch a conversation, in order"
