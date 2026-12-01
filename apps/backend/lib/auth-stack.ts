@@ -42,6 +42,11 @@ const APP_ORIGINS: Record<DeployEnvironment, string> = {
  */
 export class AuthStack extends cdk.Stack {
   readonly utilsLayer: lambda.ILayerVersion;
+  // Read by MonitoringStack for alarms and log metric filters.
+  readonly provisionUserFn: lambda.Function;
+  readonly provisionUserLogGroup: logs.LogGroup;
+  readonly userPool: cognito.UserPool;
+  readonly userPoolClient: cognito.UserPoolClient;
 
   constructor(scope: Construct, id: string, props: AuthStackProps) {
     super(scope, id, props);
@@ -107,6 +112,11 @@ export class AuthStack extends cdk.Stack {
 
     // In the VPC because RDS is only reachable there. Outbound is limited to
     // the DB rule below; nothing else is needed (the IAM token is signed locally).
+    this.provisionUserLogGroup = new logs.LogGroup(this, 'ProvisionUserFnLogs', {
+      retention: logs.RetentionDays.ONE_WEEK,
+      removalPolicy: cdk.RemovalPolicy.DESTROY,
+    });
+
     const provisionUserFn = new lambda.Function(this, 'ProvisionUserFn', {
       runtime: lambda.Runtime.PYTHON_3_12,
       architecture: lambda.Architecture.X86_64,
@@ -116,7 +126,8 @@ export class AuthStack extends cdk.Stack {
       vpc,
       vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_ISOLATED },
       allowAllOutbound: false,
-      memorySize: 256,
+      // Lambda CPU scales with memory; the cold connect (imports, TLS, IAM token) is CPU-bound.
+      memorySize: 1024,
       // Cognito abandons a trigger after 5 s regardless of the Lambda timeout.
       timeout: cdk.Duration.seconds(5),
       environment: {
@@ -128,11 +139,9 @@ export class AuthStack extends cdk.Stack {
         // the connection can have. A 3 s cold connect timed out on 11/29/26.
         DB_CONNECT_TIMEOUT: '4',
       },
-      logGroup: new logs.LogGroup(this, 'ProvisionUserFnLogs', {
-        retention: logs.RetentionDays.ONE_WEEK,
-        removalPolicy: cdk.RemovalPolicy.DESTROY,
-      }),
+      logGroup: this.provisionUserLogGroup,
     });
+    this.provisionUserFn = provisionUserFn;
 
     // SG-to-SG: DB ingress on 5432 from this function's security group only.
     // allowTo (not dbInstance.connections.allowFrom) so the rule lives in this
@@ -148,21 +157,11 @@ export class AuthStack extends cdk.Stack {
 
     // New logical ID (was 'UserPool'): Cognito rejects changing an existing pool's
     // standard-attribute mutability, so the email change needs a replacement pool.
-    const userPool = new cognito.UserPool(this, 'UserPoolV2', {
+    const userPool = this.userPool = new cognito.UserPool(this, 'UserPoolV2', {
       userPoolName: `subletnu-user-pool-${environment}`,
       signInAliases: { email: true },
       autoVerify: { email: true },
       standardAttributes: {
-        // Mutable, for two reasons:
-        // 1. CDK's StandardAttribute.mutable docs: "For any user pool attribute that's
-        //    mapped to an identity provider attribute, this must be set to true." email
-        //    is mapped from Google, and an immutable mapped attribute breaks every
-        //    sign-in after the first.
-        // 2. A student's NU email can legitimately change (u.northwestern.edu as an
-        //    undergrad, northwestern.edu later); that transition should be supported.
-        // "No arbitrary self-serve email changes" is an application-layer policy (no
-        // UpdateUserAttributes/AdminUpdateUserAttributes path is ever exposed), not a
-        // schema guarantee.
         email: { required: true, mutable: true },
       },
       lambdaTriggers: {
@@ -205,7 +204,7 @@ export class AuthStack extends cdk.Stack {
     });
 
     // Public client (no secret): the frontend must use PKCE.
-    const client = userPool.addClient('WebClient', {
+    const client = this.userPoolClient = userPool.addClient('WebClient', {
       userPoolClientName: `subletnu-client-${environment}`,
       generateSecret: false,
       supportedIdentityProviders: [cognito.UserPoolClientIdentityProvider.GOOGLE],

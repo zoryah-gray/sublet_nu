@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Compares Cognito users with active users rows and lists the mismatches by Cognito
+# sub. A Cognito user with no row is a missed provisioning (PostConfirmation failed
+# and Cognito kept the user). Once the API's ensure-user healing exists (HANDOFF 2),
+# this only catches users who signed in and never made an API call afterwards.
+# Never prints emails or names. Works with macOS bash 3.2.
+#
+# Usage: scripts/reconcile-users.sh [--counts-only] <dev|prod>
+#   --counts-only  counts only (for public CI logs)
+# Exit: 0 when everything matches, 1 on any mismatch or error, 2 on bad usage.
+# Needs SubletNU-Reconcile-<env> deployed (CI deploys it) and AWS CLI credentials.
+set -euo pipefail
+set -f
+export LC_ALL=C
+
+REGION=us-east-2
+SUB_PATTERN='^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+
+# Prints a CloudFormation stack output, or nothing if the stack doesn't exist.
+# Input: stack name, output key. Exits on any other AWS error (e.g. expired credentials).
+stack_output() {
+  local output
+  if ! output=$(aws cloudformation describe-stacks --region "$REGION" --stack-name "$1" \
+      --query "Stacks[0].Outputs[?OutputKey=='$2'].OutputValue" --output text 2>&1); then
+    [[ "$output" == *"does not exist"* ]] && return 0
+    echo "AWS error reading $1: $output" >&2
+    exit 1
+  fi
+  [[ "$output" != None ]] && printf '%s' "$output"
+  return 0
+}
+
+# Exits unless every line of a file is a lowercase UUID. Input: file, source label.
+require_subs() {
+  if grep -Evq "$SUB_PATTERN" "$1"; then
+    echo "Unexpected value in the $2 list; stopping." >&2
+    exit 1
+  fi
+}
+
+counts_only=false
+if [[ "${1:-}" == --counts-only ]]; then
+  counts_only=true
+  shift
+fi
+environment="${1:-}"
+if [[ "$environment" != dev && "$environment" != prod ]]; then
+  echo "Usage: $0 [--counts-only] <dev|prod>" >&2
+  exit 2
+fi
+
+function_name=$(stack_output "SubletNU-Reconcile-$environment" UsersSubsListFunctionName)
+pool_id=$(stack_output "SubletNU-Auth-$environment" UserPoolId)
+if [[ -z "$function_name" || -z "$pool_id" ]]; then
+  echo "SubletNU-Reconcile-$environment or SubletNU-Auth-$environment isn't deployed." >&2
+  exit 1
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# After 14 idle days Lambda reclaims a VPC function's network interface and marks
+# it Inactive; the next invoke fails and starts recreating it. Wake it first.
+state=$(aws lambda get-function-configuration --region "$REGION" --function-name "$function_name" \
+  --query State --output text)
+if [[ "$state" == Inactive ]]; then
+  echo "Waking $function_name (Inactive after 14 idle days)..."
+  aws lambda invoke --region "$REGION" --function-name "$function_name" "$work/wake.json" >/dev/null 2>&1 || true
+  aws lambda wait function-active-v2 --region "$REGION" --function-name "$function_name"
+fi
+
+# The CLI follows list-users pagination itself.
+aws cognito-idp list-users --region "$REGION" --user-pool-id "$pool_id" --attributes-to-get sub \
+  --query 'Users[].Attributes[?Name==`sub`].Value[]' --output text \
+  | tr '\t' '\n' | sed -e '/^$/d' -e '/^None$/d' | sort > "$work/cognito"
+
+function_error=$(aws lambda invoke --region "$REGION" --function-name "$function_name" \
+  --query FunctionError --output text "$work/db.json")
+if [[ "$function_error" != None ]]; then
+  echo "$function_name failed. Check its CloudWatch logs." >&2
+  exit 1
+fi
+python3 -I -c 'import json, sys; print("\n".join(json.load(open(sys.argv[1]))["subs"]))' "$work/db.json" \
+  | sed '/^$/d' | sort > "$work/db"
+
+require_subs "$work/cognito" Cognito
+require_subs "$work/db" users
+comm -23 "$work/cognito" "$work/db" > "$work/no_row"
+comm -13 "$work/cognito" "$work/db" > "$work/no_cognito"
+
+echo "Cognito users:             $(wc -l < "$work/cognito" | tr -d ' ')"
+echo "Active users rows:         $(wc -l < "$work/db" | tr -d ' ')"
+echo "Cognito users with no row: $(wc -l < "$work/no_row" | tr -d ' ')"
+echo "Rows with no Cognito user: $(wc -l < "$work/no_cognito" | tr -d ' ')"
+
+if [[ "$counts_only" != true ]]; then
+  if [[ -s "$work/no_row" ]]; then
+    echo "Cognito subs with no users row:"
+    sed 's/^/  /' "$work/no_row"
+  fi
+  if [[ -s "$work/no_cognito" ]]; then
+    echo "users rows whose sub has no Cognito user:"
+    sed 's/^/  /' "$work/no_cognito"
+  fi
+fi
+
+[[ ! -s "$work/no_row" && ! -s "$work/no_cognito" ]]

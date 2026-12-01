@@ -12,7 +12,7 @@ Every rule lives in up to three layers, and they do different jobs:
 - One validation schema in `packages/shared`, imported by both the form and the server, so the two can't drift. The library (e.g. zod) is an **open decision**, not yet chosen or installed.
 - The server re-validates everything the form already checked. A request can skip the form.
 - The DB mirrors only rules whose violation would corrupt data or leak privacy. Product rules that may change often (max listing horizon, title length) stay in code.
-- Validate **raw input before conversion**. `geography` silently wraps out-of-range coordinates (95°N is stored as 85°N), so no CHECK can see the original value. Only a check before the conversion, or the service-area CHECK, catches it.
+- Validate **raw input before conversion**. `geography` silently wraps out-of-range coordinates (95°N is stored as 85°N), so no CHECK can see the original value. Only a check before the conversion (`isWithinOwnerCampus`) catches it.
 
 ## Rules
 
@@ -21,7 +21,7 @@ Every rule lives in up to three layers, and they do different jobs:
 | Dates required; **end > start** | ✅ `validateStep2` ("End date must be after start date") | Re-check; build `daterange(start, end, '[]')` | ✅ `sublets_availability_range_valid` (non-empty, bounded, ≥ 2 days). End before start is rejected by the `daterange` constructor (`22000`) |
 | Start not in the past; max horizon (e.g. ≤ 18 months) | ⬜ add | ⬜ add (authoritative; uses server clock) | — product rule, stays in code |
 | Coordinates come from **server-side geocoding**, never from the client | — (Phase 10 Places autocomplete may *suggest*) | ⬜ geocode the submitted address server-side; reject on no match | — |
-| Coordinates inside the **service area** (lat 41.6–42.2, lng −88.0 to −87.5); finite; non-empty | — | ⬜ check raw lat/lng **before** building the point | ✅ `sublets_coordinates_valid` (also rejects NaN/EMPTY; catches wrapped values) |
+| Coordinates inside the **owner's campus bounds** (`campus_coordinate_bounds`; Northwestern: lat 41.6–42.2, lng −88.0 to −87.5); finite | — | ✅ `isWithinOwnerCampus` (`db/repositories/campuses.ts`): raw lat/lng finite and in range → `CoordinateInputError`; then inside any of the owner's campus boxes, scoped by owner id in the SQL. ⬜ called by `createSublet` (HANDOFF 2) | ✅ `sublets_coordinates_sane`: non-empty, not NaN, inside ±90/±180 on any campus. Can't see wrapped values or campus bounds (a CHECK can't join `campus_coordinate_bounds`) |
 | Street address required; city required | ✅ | ⬜ trim; reject control characters/newlines (the SQL `approximate_street` regex's `.` matches newlines, the JS one doesn't) | `NOT NULL` ✅ |
 | State 2 letters; ZIP 5 digits | ✅ same regexes as the DB | ⬜ uppercase state, strip non-digits from ZIP | ✅ `sublets_state_check`, `sublets_zip_code_check` |
 | Monthly rent > 0 | ✅ | ⬜ | ⬜ future migration: `CHECK (monthly_rent > 0)` |
@@ -45,5 +45,5 @@ Before converting existing rows, a migration checks the **raw** columns and fail
 
 ## Open decisions
 - Validation library for the shared schema (zod vs hand-written).
-- Service-area box: replacing `sublets_coordinates_valid` requires a migration if SubletNU expands beyond Chicagoland.
+- Service area: per campus in `campus_coordinate_bounds` (1796101774479_add-campuses); a new campus is a data change, not a schema change.
 - When to add the "future" DB CHECKs above: as one migration once the server layer exists, with a pre-flight check like the one above.

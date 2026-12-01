@@ -251,15 +251,19 @@ describe('sublets + sublet_images against a migrated database', () => {
     });
   });
 
-  describe('coordinates validity (sublets_coordinates_valid)', () => {
-    const coordinatesConstraint = { code: '23514', constraint: 'sublets_coordinates_valid' };
+  // Campus bounds and wrapped input are checked before insert by isWithinOwnerCampus
+  // (test/db/campuses.db.test.ts); the DB only keeps what holds on every campus.
+  describe('coordinates sanity (sublets_coordinates_sane)', () => {
+    const coordinatesConstraint = { code: '23514', constraint: 'sublets_coordinates_sane' };
 
-    test('a point outside the Chicagoland service area is rejected', async () => {
-      expect(await errorOf(insertOwnerAndSublet({ coordinatesSql: 'ST_Point(-87.68, 41.0, 4326)' }))).toEqual(coordinatesConstraint);
+    test('a point outside Chicagoland is accepted: the DB no longer knows campus bounds', async () => {
+      await expect(insertOwnerAndSublet({ coordinatesSql: 'ST_Point(-73.96, 40.81, 4326)' })).resolves.toBeDefined();
     });
 
-    test('an out-of-range latitude is rejected even though geography silently wraps it (95 -> 85)', async () => {
-      expect(await errorOf(insertOwnerAndSublet({ coordinatesSql: 'ST_Point(-87.68, 95, 4326)' }))).toEqual(coordinatesConstraint);
+    test('an out-of-range latitude is wrapped by geography (95 -> 85) before the CHECK can see it', async () => {
+      const { subletId } = await insertOwnerAndSublet({ coordinatesSql: 'ST_Point(-87.68, 95, 4326)' });
+      const stored = await client.query<{ lat: number }>('SELECT ST_Y(coordinates::geometry) AS lat FROM sublets WHERE id = $1', [subletId]);
+      expect(stored.rows[0].lat).toBe(85);
     });
 
     test('NaN coordinates are rejected', async () => {

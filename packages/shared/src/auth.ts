@@ -5,17 +5,35 @@ export type ContactMethod = 'in_app' | 'email';
 
 export const CONTACT_METHODS: readonly ContactMethod[] = ['in_app', 'email'];
 
+export type AvatarNameParts = {
+  givenName?: string | null;
+  familyName?: string | null;
+  fullName?: string | null;
+  displayName: string;
+};
+
+/** First character of a trimmed string (a whole code point), or '' when blank. */
+function firstCharacter(value: string | null | undefined): string {
+  return Array.from((value ?? '').trim())[0] ?? '';
+}
+
 /**
- * Avatar initials, derived at read time and never stored. TS twin of
- * avatar_initials in apps/backend/functions/layer/python/utils.py.
+ * Avatar initials, derived at read time and never stored.
  *
- * Input: full name (nullable) and a fallback name. Output: first letters of the
- * first and last words of the full name ("Ally Goodman" -> "AG"). If the full
- * name is null or blank, the first letter of the fallback.
+ * Input: Cognito's given_name / family_name, the full name and the display name.
+ * Output, uppercased, from the first source that has it:
+ * 1. first letter of given_name + first letter of family_name ("Ally" "Goodman" -> "AG");
+ * 2. first letters of full_name's first and last words ("Ally Goodman" -> "AG"; one word -> "A");
+ * 3. display_name's first two letters ("allygoodman" -> "AL").
  */
-export function avatarInitials(fullName: string | null | undefined, fallbackName: string): string {
+export function avatarInitials({ givenName, familyName, fullName, displayName }: AvatarNameParts): string {
+  const given = firstCharacter(givenName);
+  const family = firstCharacter(familyName);
+  if (given && family) return (given + family).toUpperCase();
+
   const words = (fullName ?? '').trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return fallbackName.slice(0, 1).toUpperCase();
-  if (words.length === 1) return words[0][0].toUpperCase();
-  return (words[0][0] + words[words.length - 1][0]).toUpperCase();
+  if (words.length === 1) return firstCharacter(words[0]).toUpperCase();
+  if (words.length > 1) return (firstCharacter(words[0]) + firstCharacter(words[words.length - 1])).toUpperCase();
+
+  return Array.from(displayName.trim()).slice(0, 2).join('').toUpperCase();
 }
