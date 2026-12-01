@@ -1,91 +1,121 @@
-// Calls to Cognito's OAuth endpoints. Every fetch is cache: 'no-store': token
-// responses must never be served from, or written to, Next's data cache.
+// Cognito's OAuth endpoints via openid-client, which owns PKCE, state, nonce, `iss`
+// and ID-token checks. Access tokens are verified in tokens.ts.
 
-import { callbackUrlFor, type AuthConfig } from './config';
+import * as client from 'openid-client';
+import { callbackUrlFor, issuerFor, type AuthConfig } from './config';
 import type { SessionTokens } from './cookies';
+import type { PkceSession } from './pkce';
 
-export class CognitoTokenError extends Error {
-  constructor(readonly status: number) {
-    // Status only: the response body can contain token material.
-    super(`Cognito token endpoint returned ${status}`);
+const configurations = new Map<string, client.Configuration>();
+
+/**
+ * Cached openid-client configuration for the pool and app client. Input: config. Output: Configuration.
+ * Static metadata, so no discovery fetch. Non-repudiation checks are required: without
+ * them openid-client skips the ID-token signature on token-endpoint responses.
+ */
+export function cognitoClient(config: AuthConfig): client.Configuration {
+  const key = `${issuerFor(config)}|${config.clientId}|${config.cognitoDomain}`;
+  let configuration = configurations.get(key);
+  if (!configuration) {
+    configuration = new client.Configuration(
+      {
+        issuer: issuerFor(config),
+        authorization_endpoint: `${config.cognitoDomain}/oauth2/authorize`,
+        token_endpoint: `${config.cognitoDomain}/oauth2/token`,
+        revocation_endpoint: `${config.cognitoDomain}/oauth2/revoke`,
+        jwks_uri: `${issuerFor(config)}/.well-known/jwks.json`,
+      },
+      config.clientId,
+      undefined,
+      client.None(),
+    );
+    // no-store on every Cognito call. Uint8Array bodies are copied because fetch sends
+    // SharedArrayBuffer-backed bytes as text.
+    configuration[client.customFetch] = (url, { body, ...init }) =>
+      fetch(url, { ...init, body: body instanceof Uint8Array ? body.slice() : body, cache: 'no-store' });
+    client.enableNonRepudiationChecks(configuration);
+    configurations.set(key, configuration);
   }
+  return configuration;
 }
 
-interface TokenResponse {
-  access_token: string;
-  id_token: string;
-  refresh_token?: string;
-}
-
-/** POSTs a form to /oauth2/token. 
- * Input: config, form fields. 
- * Output: tokens. Throws CognitoTokenError. 
- * */
-async function postToken(config: AuthConfig, fields: Record<string, string>): Promise<SessionTokens> {
-  const response = await fetch(`${config.cognitoDomain}/oauth2/token`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ client_id: config.clientId, ...fields }),
-    cache: 'no-store',
-  });
-  if (!response.ok) throw new CognitoTokenError(response.status);
-  const body = (await response.json()) as TokenResponse;
-  return { accessToken: body.access_token, idToken: body.id_token, refreshToken: body.refresh_token };
+/** Fresh one-time login values. Output: state, PKCE verifier and nonce. */
+export function createLoginValues(): PkceSession {
+  return { state: client.randomState(), verifier: client.randomPKCECodeVerifier(), nonce: client.randomNonce() };
 }
 
 /**
  * Hosted-UI authorize URL that skips Cognito's chooser and goes straight to Google.
- * Input: config, PKCE challenge, state, nonce. Output: URL to redirect the browser to.
+ * Input: config, login values. Output: URL to redirect the browser to.
  */
-export function buildAuthorizeUrl(
+export async function buildAuthorizeUrl(
   config: AuthConfig,
-  { codeChallenge, state, nonce }: { codeChallenge: string; state: string; nonce: string },
-): URL {
-  const url = new URL(`${config.cognitoDomain}/oauth2/authorize`);
-  url.search = new URLSearchParams({
-    response_type: 'code',
-    client_id: config.clientId,
+  { state, verifier, nonce }: PkceSession,
+): Promise<URL> {
+  return client.buildAuthorizationUrl(cognitoClient(config), {
     redirect_uri: callbackUrlFor(config),
     identity_provider: 'Google',
     scope: 'openid email profile',
     state,
     nonce,
-    code_challenge: codeChallenge,
+    code_challenge: await client.calculatePKCECodeChallenge(verifier),
     code_challenge_method: 'S256',
-  }).toString();
-  return url;
-}
-
-/** Exchanges an authorization code (+ PKCE verifier) for tokens. Input: config, code, verifier. Output: tokens. */
-export function exchangeCode(config: AuthConfig, code: string, codeVerifier: string): Promise<SessionTokens> {
-  return postToken(config, {
-    grant_type: 'authorization_code',
-    code,
-    redirect_uri: callbackUrlFor(config),
-    code_verifier: codeVerifier,
   });
 }
 
+/** Maps a token-endpoint response to session tokens. Throws if Cognito omitted the ID token. */
+function toSessionTokens(response: client.TokenEndpointResponse): SessionTokens {
+  if (!response.id_token) throw new Error('Cognito returned no ID token');
+  return { accessToken: response.access_token, idToken: response.id_token, refreshToken: response.refresh_token };
+}
+
+/**
+ * Validates the callback and exchanges the code for tokens.
+ * Input: config, callback query params, login values from the cookie.
+ * Output: tokens and the ID-token `sub`. Throws on any state, nonce, `iss` or ID-token failure.
+ */
+export async function exchangeCode(
+  config: AuthConfig,
+  params: URLSearchParams,
+  login: PkceSession,
+): Promise<{ tokens: SessionTokens; sub: string }> {
+  // Rebuilt on APP_URL (the request host differs behind Vercel's proxy) with only
+  // code-flow params; a stray id_token would be read as a hybrid-flow response.
+  // openid-client also sends this URL, minus its query, as the token request's redirect_uri.
+  const callbackUrl = new URL(callbackUrlFor(config));
+  for (const name of ['code', 'state', 'iss']) {
+    const value = params.get(name);
+    if (value !== null) callbackUrl.searchParams.set(name, value);
+  }
+
+  const response = await client.authorizationCodeGrant(
+    cognitoClient(config),
+    callbackUrl,
+    { pkceCodeVerifier: login.verifier, expectedState: login.state, expectedNonce: login.nonce, idTokenExpected: true },
+  );
+  const sub = response.claims()?.sub;
+  if (!sub) throw new Error('ID token has no sub');
+  return { tokens: toSessionTokens(response), sub };
+}
+
 /** Gets new access + ID tokens with a refresh token. Input: config, refresh token. Output: tokens (no refresh token). */
-export function refreshTokens(config: AuthConfig, refreshToken: string): Promise<SessionTokens> {
-  return postToken(config, { grant_type: 'refresh_token', refresh_token: refreshToken });
+export async function refreshTokens(config: AuthConfig, refreshToken: string): Promise<SessionTokens> {
+  return toSessionTokens(await client.refreshTokenGrant(cognitoClient(config), refreshToken));
 }
 
 /** Revokes a refresh token so a copied cookie can't mint new tokens. Best effort: never throws. */
 export async function revokeRefreshToken(config: AuthConfig, refreshToken: string): Promise<void> {
   try {
-    await fetch(`${config.cognitoDomain}/oauth2/revoke`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ client_id: config.clientId, token: refreshToken }),
-      cache: 'no-store',
-    });
+    await client.tokenRevocation(cognitoClient(config), refreshToken);
   } catch {
     // Logout still clears cookies and ends the hosted-UI session.
   }
 }
 
-/** Hosted-UI logout URL; logout_uri must match the client's logoutUrls exactly. */
+/**
+ * Hosted-UI logout URL; logout_uri must match the client's logoutUrls exactly.
+ * Hand-built: Cognito's /logout isn't OIDC RP-initiated logout.
+ */
 export function buildLogoutUrl(config: AuthConfig): URL {
   const url = new URL(`${config.cognitoDomain}/logout`);
   url.search = new URLSearchParams({ client_id: config.clientId, logout_uri: `${config.appUrl}/` }).toString();

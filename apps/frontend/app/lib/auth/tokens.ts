@@ -9,14 +9,8 @@ export type AccessTokenResult =
 const keySets = new Map<string, JWTVerifyGetKey>();
 
 /**
- * Cognito's public signing keys (JWKS) for the pool. 
- * Input: config. 
- * Output: key resolver.
- *
- * One resolver per pool per server instance. jose caches the key set in memory
- * (cacheMaxAge), refetches early only for an unknown `kid` (Cognito key rotation),
- * and at most once per cooldownDuration, so forged `kid`s can't trigger a fetch
- * storm. This cache is separate from Next's fetch and route caches.
+ * Cognito's JWKS for the pool, cached per server instance. Input: config. Output: key resolver.
+ * Refetches early only for an unknown `kid`, at most once per cooldown, so forged `kid`s can't cause a fetch storm.
  */
 export function cognitoKeySet(config: AuthConfig): JWTVerifyGetKey {
   const issuer = issuerFor(config);
@@ -40,13 +34,8 @@ function isOurAccessToken(claims: JWTPayload | undefined, config: AuthConfig): b
 
 /**
  * Verifies a Cognito access token. Input: token, config. Output: valid (with claims), expired, or invalid.
- *
- * Checked in order: RS256 signature against this pool's keys, `iss` pinned to this
- * pool, required claims present, `exp`, then `token_use` and `client_id` pinned to
- * this app client. Cognito access tokens carry no `aud`; `client_id` is their audience.
- * `expired` is returned only for a correctly signed, correctly issued token for this
- * client whose exp has passed (exp equal to now counts), the one case where a
- * refresh is allowed. Everything else is `invalid`.
+ * Cognito access tokens have no `aud`; `client_id` is their audience. `expired` means
+ * correctly signed and issued for this client with exp ≤ now, the only case that may refresh.
  */
 export async function verifyAccessToken(token: string, config: AuthConfig): Promise<AccessTokenResult> {
   try {
@@ -64,11 +53,10 @@ export async function verifyAccessToken(token: string, config: AuthConfig): Prom
 }
 
 /**
- * Verifies a Cognito ID token pinned to this pool (`iss`) and app client (`aud`).
- * Input: token, config, and the login nonce when verifying a fresh login.
- * Output: claims. Throws on any failure, including expiry.
+ * Verifies an ID token read back from its cookie (fresh logins are checked in cognito.ts).
+ * Input: token, config. Output: claims. Throws on any failure, including expiry.
  */
-export async function verifyIdToken(token: string, config: AuthConfig, nonce?: string): Promise<JWTPayload> {
+export async function verifyIdToken(token: string, config: AuthConfig): Promise<JWTPayload> {
   const { payload } = await jwtVerify(token, cognitoKeySet(config), {
     issuer: issuerFor(config),
     audience: config.clientId,
@@ -76,6 +64,5 @@ export async function verifyIdToken(token: string, config: AuthConfig, nonce?: s
     requiredClaims: ['exp', 'iat', 'sub', 'token_use'],
   });
   if (payload.token_use !== 'id') throw new Error('Not an ID token');
-  if (nonce !== undefined && payload.nonce !== nonce) throw new Error('ID token nonce mismatch');
   return payload;
 }

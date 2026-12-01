@@ -4,11 +4,13 @@
 import { NextRequest } from 'next/server';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET } from '@/app/api/auth/callback/cognito/route';
+import { TOKEN_COOKIE_MAX_BYTES, TOKEN_COOKIE_WARN_BYTES } from '@/app/lib/auth/cookies';
 import { encodePkceCookie } from '@/app/lib/auth/pkce';
 import { accessToken, idToken, setCookieLine, setupKeys, stubAuthEnv, stubCognitoFetch, tokenCalls } from './helpers';
 
 const PKCE = { state: 'state-abc', verifier: 'verifier-xyz', nonce: 'nonce-123' };
 const REFRESH_TOKEN = 'refresh-token-opaque-value';
+const TOKEN_COOKIES = ['subletnu-access', 'subletnu-id', 'subletnu-refresh'];
 
 /** Callback request. Input: query string, cookie prefix, whether to send the PKCE cookie. */
 function callbackRequest(query: string, { prefix = '', withPkce = true } = {}): NextRequest {
@@ -16,16 +18,14 @@ function callbackRequest(query: string, { prefix = '', withPkce = true } = {}): 
   return new NextRequest(`http://localhost:3000/api/auth/callback/cognito?${query}`, { headers });
 }
 
-/** Stubs a successful code exchange. Input: ID-token nonce. Output: issued tokens and recorded calls. */
-async function stubExchange(nonce = PKCE.nonce) {
-  const tokens = { access: await accessToken(), id: await idToken({ nonce }) };
+/** Stubs a successful code exchange. Input: ID-token nonce, token overrides. Output: tokens and recorded calls. */
+async function stubExchange(nonce = PKCE.nonce, { access, id }: { access?: string; id?: string } = {}) {
+  const tokens = { access: access ?? (await accessToken()), id: id ?? (await idToken({ nonce })) };
   const calls = stubCognitoFetch(() =>
-    Response.json({ access_token: tokens.access, id_token: tokens.id, refresh_token: REFRESH_TOKEN, expires_in: 3600 }),
+    Response.json({ access_token: tokens.access, id_token: tokens.id, refresh_token: REFRESH_TOKEN, token_type: 'Bearer', expires_in: 3600 }),
   );
   return { tokens, calls };
 }
-
-const TOKEN_COOKIES = ['subletnu-access', 'subletnu-id', 'subletnu-refresh'];
 
 /** Asserts a failed login: /login?error=failed and no token cookie set (only cleared PKCE). */
 function expectFailedWithoutTokens(response: Response): void {
@@ -87,5 +87,53 @@ describe('OAuth callback Route Handler', () => {
     const response = await GET(callbackRequest(`code=code-1&state=${PKCE.state}`));
     expect(tokenCalls(calls)).toHaveLength(1);
     expectFailedWithoutTokens(response);
+  });
+});
+
+describe('OAuth callback: checks delegated to openid-client', () => {
+  it('rejects an authorization response whose iss parameter names another issuer (RFC 9207 mix-up)', async () => {
+    const { calls } = await stubExchange();
+    const iss = encodeURIComponent('https://cognito-idp.us-east-1.amazonaws.com/us-east-1_Attacker');
+    const response = await GET(callbackRequest(`code=code-1&state=${PKCE.state}&iss=${iss}`));
+    expect(tokenCalls(calls)).toHaveLength(0);
+    expectFailedWithoutTokens(response);
+  });
+
+  it('rejects a token response whose ID token is signed by an unknown key (non-repudiation checks on)', async () => {
+    await stubExchange(PKCE.nonce, { id: await idToken({ nonce: PKCE.nonce }, { attacker: true }) });
+    const response = await GET(callbackRequest(`code=code-1&state=${PKCE.state}`));
+    expectFailedWithoutTokens(response);
+  });
+});
+
+describe('OAuth callback: token cookie size budget', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('refuses a token too large for its cookie and sets no session', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const huge = await accessToken({ padding: 'x'.repeat(TOKEN_COOKIE_MAX_BYTES) });
+    const { calls } = await stubExchange(PKCE.nonce, { access: huge });
+    const response = await GET(callbackRequest(`code=code-1&state=${PKCE.state}`));
+    expectFailedWithoutTokens(response);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('"event":"auth-token-large"'));
+    // The refresh token Cognito just issued is revoked, since no cookie holds it.
+    const revokes = calls.filter((c) => c.url.endsWith('/oauth2/revoke'));
+    expect(revokes).toHaveLength(1);
+    expect(new URLSearchParams(String(revokes[0].init?.body)).get('token')).toBe(REFRESH_TOKEN);
+  });
+
+  it('logs a large-but-allowed token by name and length only, then signs in', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // ~2,000 claim bytes base64-encode to ~2,700, landing the token between the two limits.
+    const large = await accessToken({ padding: 'x'.repeat(2000) });
+    expect(large.length).toBeGreaterThan(TOKEN_COOKIE_WARN_BYTES);
+    expect(large.length).toBeLessThan(TOKEN_COOKIE_MAX_BYTES);
+    await stubExchange(PKCE.nonce, { access: large });
+    const response = await GET(callbackRequest(`code=code-1&state=${PKCE.state}`));
+    expect(response.headers.get('location')).toBe('http://localhost:3000/browse');
+    expect(warn).toHaveBeenCalledTimes(1);
+    const logged = String(warn.mock.calls[0][0]);
+    expect(JSON.parse(logged)).toEqual({ event: 'auth-token-large', cookie: 'accessToken', bytes: large.length });
+    expect(logged).not.toContain(large);
   });
 });

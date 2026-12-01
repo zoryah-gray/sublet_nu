@@ -1,19 +1,15 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { exchangeCode } from '@/app/lib/auth/cognito';
+import { exchangeCode, revokeRefreshToken } from '@/app/lib/auth/cognito';
 import { getAuthConfig } from '@/app/lib/auth/config';
-import { cookieNames, cookieOptions, noStore, setSessionCookies, type SessionTokens } from '@/app/lib/auth/cookies';
+import { cookieNames, cookieOptions, noStore, setSessionCookies, tokensFitInCookies, type SessionTokens } from '@/app/lib/auth/cookies';
 import { loginErrorFromCognito, type LoginErrorCode } from '@/app/lib/auth/login-errors';
-import { decodePkceCookie, safeEqual } from '@/app/lib/auth/pkce';
-import { verifyAccessToken, verifyIdToken } from '@/app/lib/auth/tokens';
+import { decodePkceCookie } from '@/app/lib/auth/pkce';
+import { verifyAccessToken } from '@/app/lib/auth/tokens';
 
 /**
- * OAuth callback (Cognito's registered callbackUrl). Checks state against the
- * login cookie, exchanges code + PKCE verifier for tokens, verifies them (nonce
- * included), sets the session cookies, then redirects to /browse.
- *
- * Input: GET ?code&state (or ?error from Cognito). Output: redirect to /browse
- * with cookies set, or to /login?error=<code> with no token cookies.
- * The /browse URL is built fresh, so no query or fragment (token material) is ever carried over.
+ * OAuth callback. Exchanges the code for tokens, verifies the access token, sets the
+ * session cookies and redirects to a freshly built /browse URL (no query or fragment).
+ * Input: GET ?code&state (or ?error). Output: redirect to /browse, or /login?error=<code> with no token cookies.
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const config = getAuthConfig();
@@ -30,19 +26,22 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
 
   if (params.get('error')) return fail(loginErrorFromCognito(params.get('error_description')));
 
-  const pkce = decodePkceCookie(request.cookies.get(names.pkce)?.value);
-  const code = params.get('code');
-  const state = params.get('state');
-  if (!pkce || !code || !state || !safeEqual(state, pkce.state)) return fail('failed');
+  const login = decodePkceCookie(request.cookies.get(names.pkce)?.value);
+  if (!login) return fail('failed');
 
   let tokens: SessionTokens;
   try {
-    tokens = await exchangeCode(config, code, pkce.verifier);
-    const idClaims = await verifyIdToken(tokens.idToken, config, pkce.nonce);
+    const exchanged = await exchangeCode(config, params, login);
+    tokens = exchanged.tokens;
     const access = await verifyAccessToken(tokens.accessToken, config);
     // Both tokens must describe the same user.
-    if (access.status !== 'valid' || access.claims.sub !== idClaims.sub) return fail('failed');
+    if (access.status !== 'valid' || access.claims.sub !== exchanged.sub) return fail('failed');
   } catch {
+    return fail('failed');
+  }
+  if (!tokensFitInCookies(tokens)) {
+    // No cookie will hold it, so logout could never revoke it.
+    if (tokens.refreshToken) await revokeRefreshToken(config, tokens.refreshToken);
     return fail('failed');
   }
 

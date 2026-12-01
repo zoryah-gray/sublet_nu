@@ -11,6 +11,8 @@ db_port = int(os.environ.get('DB_PORT', 5432))
 db_name = os.environ.get('DB_NAME')
 db_user = os.environ.get('DB_USER')
 aws_region = os.environ.get('AWS_REGION')
+# Default stays under Cognito's 5 s trigger limit; non-trigger functions may set more.
+db_connect_timeout = int(os.environ.get('DB_CONNECT_TIMEOUT') or 3)
 # Amazon's public RDS root CAs (https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem).
 RDS_CA_BUNDLE = os.path.join(os.path.dirname(__file__), 'rds-global-bundle.pem')
 
@@ -38,8 +40,7 @@ def get_db_connection() -> connection:
     """Opens a TLS Postgres connection to the RDS instance using an IAM token.
 
     Output: open psycopg2 connection. verify-full checks the server certificate
-    and hostname, so the IAM token is never sent to an impostor. connect_timeout
-    stays under Cognito's 5 s limit.
+    and hostname, so the IAM token is never sent to an impostor.
     """
     return psycopg2.connect(
         host=db_host,
@@ -49,7 +50,7 @@ def get_db_connection() -> connection:
         port=db_port,
         sslmode='verify-full',
         sslrootcert=RDS_CA_BUNDLE,
-        connect_timeout=3,
+        connect_timeout=db_connect_timeout,
     )
 
 

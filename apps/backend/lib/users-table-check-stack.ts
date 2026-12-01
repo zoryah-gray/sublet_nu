@@ -104,6 +104,8 @@ export class UsersTableCheckStack extends cdk.Stack {
         DB_PORT: dbInstance.dbInstanceEndpointPort,
         DB_USER: DB_IAM_USER,
         DB_NAME,
+        // Not a Cognito trigger, so it can wait out a cold start's first connection (seen at > 3 s).
+        DB_CONNECT_TIMEOUT: '10',
       },
       logGroup: new logs.LogGroup(this, 'UsersTableCheckFnLogs', {
         retention: logs.RetentionDays.ONE_WEEK,
@@ -139,6 +141,8 @@ export class UsersTableCheckStack extends cdk.Stack {
         DB_PORT: dbInstance.dbInstanceEndpointPort,
         DB_USER: DB_MIGRATOR_USER,
         DB_NAME,
+        // Not a Cognito trigger, so it can wait out a cold start's first connection (seen at > 3 s).
+        DB_CONNECT_TIMEOUT: '10',
       },
       logGroup: new logs.LogGroup(this, 'UsersTableResetFnLogs', {
         retention: logs.RetentionDays.ONE_WEEK,

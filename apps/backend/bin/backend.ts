@@ -6,6 +6,7 @@ import { AuthStack, DeployEnvironment } from '../lib/auth-stack';
 import { MigrationStack } from '../lib/migration-stack';
 import { BootstrapMigratorRoleStack } from '../lib/bootstrap-migrator-role-stack';
 import { UsersTableCheckStack } from '../lib/users-table-check-stack';
+import { TestUserResetStack } from '../lib/test-user-reset-stack';
 
 const app = new cdk.App();
 
@@ -52,6 +53,17 @@ const auth = new AuthStack(app, `SubletNU-Auth-${environment}`, {
 // app with -c usersTableCheck=true, so `cdk deploy --all` (CI) never creates it.
 if (app.node.tryGetContext('usersTableCheck') === 'true') {
   new UsersTableCheckStack(app, `SubletNU-UsersTableCheck-${environment}`, {
+    env,
+    environment: environment as DeployEnvironment,
+    vpc: data.vpc,
+    dbInstance: data.dbInstance,
+  });
+}
+
+// THROWAWAY, DEV ONLY, destroy after use (see lib/test-user-reset-stack.ts). Only in
+// the app with -c testUserReset=true; the stack itself throws for prod.
+if (app.node.tryGetContext('testUserReset') === 'true') {
+  new TestUserResetStack(app, `SubletNU-TestUserReset-${environment}`, {
     env,
     environment: environment as DeployEnvironment,
     vpc: data.vpc,
