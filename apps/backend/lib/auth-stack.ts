@@ -124,6 +124,9 @@ export class AuthStack extends cdk.Stack {
         DB_PORT: dbInstance.dbInstanceEndpointPort,
         DB_USER: DB_IAM_USER,
         DB_NAME: DB_NAME,
+        // Cognito's 5 s covers init (~0.4 s cold), token signing and the insert; 4 s is the most
+        // the connection can have. A 3 s cold connect timed out on 11/29/26.
+        DB_CONNECT_TIMEOUT: '4',
       },
       logGroup: new logs.LogGroup(this, 'ProvisionUserFnLogs', {
         retention: logs.RetentionDays.ONE_WEEK,
