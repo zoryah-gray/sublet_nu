@@ -9,17 +9,21 @@ class FakeCursor:
     """Records executed SQL. Raises `error` on execute if set."""
 
     def __init__(self, rowcount: int, error: Exception | None) -> None:
+        """Input: rowcount the DELETE reports, error to raise on execute (or None)."""
         self.rowcount = rowcount
         self.error = error
         self.executed: list[tuple] = []
 
     def __enter__(self):
+        """Opens the `with` block. Output: this cursor."""
         return self
 
     def __exit__(self, *exc) -> bool:
+        """Closes the `with` block. Output: False, so errors propagate."""
         return False
 
     def execute(self, sql: str, params: tuple) -> None:
+        """Records the statement, or raises the configured error. Input: SQL, bound params."""
         if self.error:
             raise self.error
         self.executed.append((sql, params))
@@ -29,13 +33,16 @@ class FakeConnection:
     """Context-manager connection like psycopg2's: commits on success, rolls back on error."""
 
     def __init__(self, rowcount: int = 1, error: Exception | None = None) -> None:
+        """Input: rowcount and error passed to its cursor."""
         self.cur = FakeCursor(rowcount, error)
         self.committed = self.rolled_back = self.closed = False
 
     def __enter__(self):
+        """Opens the transaction. Output: this connection."""
         return self
 
     def __exit__(self, exc_type, *exc) -> bool:
+        """Commits on success, rolls back on error. Output: False, so errors propagate."""
         if exc_type:
             self.rolled_back = True
         else:
@@ -43,9 +50,11 @@ class FakeConnection:
         return False
 
     def cursor(self) -> FakeCursor:
+        """Output: the one shared fake cursor."""
         return self.cur
 
     def close(self) -> None:
+        """Marks the connection closed."""
         self.closed = True
 
 
@@ -55,6 +64,7 @@ def connect(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv('ENVIRONMENT', 'dev')
 
     def use(conn: FakeConnection) -> FakeConnection:
+        """Makes the handler connect to `conn`. Input/output: the fake connection."""
         monkeypatch.setattr(users_delete_one, 'get_db_connection', lambda: conn)
         return conn
 
@@ -62,6 +72,7 @@ def connect(monkeypatch: pytest.MonkeyPatch):
 
 
 def test_deletes_the_lowercased_email_with_a_bound_parameter(connect) -> None:
+    """Happy path: lowercases, binds the email as a parameter, commits, closes."""
     conn = connect(FakeConnection(rowcount=1))
     result = users_delete_one.lambda_handler({'email': 'Test.User@Northwestern.edu'}, None)
     assert result == {'status': 'deleted', 'deleted': 1}
@@ -70,6 +81,7 @@ def test_deletes_the_lowercased_email_with_a_bound_parameter(connect) -> None:
 
 
 def test_missing_row_is_not_found_so_reruns_succeed(connect) -> None:
+    """No matching row is a normal result, so rerunning the script is safe."""
     connect(FakeConnection(rowcount=0))
     assert users_delete_one.lambda_handler({'email': 'gone@northwestern.edu'}, None) == {'status': 'not_found', 'deleted': 0}
 
@@ -94,6 +106,7 @@ def test_missing_row_is_not_found_so_reruns_succeed(connect) -> None:
     'a@b.edu',
 ])
 def test_invalid_email_never_reaches_the_database(connect, event) -> None:
+    """Anything outside the ASCII email allowlist is rejected before any SQL."""
     conn = connect(FakeConnection())
     assert users_delete_one.lambda_handler(event, None) == {'status': 'invalid_email', 'deleted': 0}
     assert conn.cur.executed == []
@@ -101,6 +114,7 @@ def test_invalid_email_never_reaches_the_database(connect, event) -> None:
 
 @pytest.mark.parametrize('environment', ['prod', '', None])
 def test_refuses_to_run_outside_dev(connect, monkeypatch: pytest.MonkeyPatch, environment) -> None:
+    """Raises before connecting unless ENVIRONMENT is exactly dev."""
     conn = connect(FakeConnection())
     if environment is None:
         monkeypatch.delenv('ENVIRONMENT')
@@ -112,6 +126,7 @@ def test_refuses_to_run_outside_dev(connect, monkeypatch: pytest.MonkeyPatch, en
 
 
 def test_user_with_dependent_rows_is_rolled_back_and_reported(connect) -> None:
+    """A foreign-key violation rolls back and reports has_dependents."""
     conn = connect(FakeConnection(error=psycopg2.errors.ForeignKeyViolation()))
     result = users_delete_one.lambda_handler({'email': 'owner@northwestern.edu'}, None)
     assert result == {'status': 'has_dependents', 'deleted': 0}
@@ -119,6 +134,7 @@ def test_user_with_dependent_rows_is_rolled_back_and_reported(connect) -> None:
 
 
 def test_database_errors_are_generic_and_never_expose_postgres_detail(connect) -> None:
+    """Other database errors raise the generic message with no chained cause (Postgres DETAIL can hold PII)."""
     detail = 'DETAIL:  Key (email)=(real.student@u.northwestern.edu) already exists.'
     conn = connect(FakeConnection(error=psycopg2.errors.UniqueViolation(detail)))
     with pytest.raises(Exception) as raised:
@@ -134,7 +150,9 @@ def test_database_errors_are_generic_and_never_expose_postgres_detail(connect) -
     ('could not translate host name "db.internal" to address', 'other'),
 ])
 def test_connection_failure_is_generic_and_logs_only_its_kind(monkeypatch: pytest.MonkeyPatch, connect, capsys, message, kind) -> None:
+    """Connect failures log only timeout, auth or other, and raise the generic message."""
     def refuse():
+        """Fails to connect with the parametrized psycopg2 message."""
         raise psycopg2.OperationalError(message)
     monkeypatch.setattr(users_delete_one, 'get_db_connection', refuse)
     with pytest.raises(Exception, match='^UsersDeleteOneFn failed'):
@@ -143,6 +161,7 @@ def test_connection_failure_is_generic_and_logs_only_its_kind(monkeypatch: pytes
 
 
 def test_more_than_one_row_rolls_back(connect) -> None:
+    """A DELETE matching more than one row rolls back instead of committing."""
     conn = connect(FakeConnection(rowcount=2))
     with pytest.raises(Exception, match='^UsersDeleteOneFn failed'):
         users_delete_one.lambda_handler({'email': 'test@northwestern.edu'}, None)
@@ -150,6 +169,7 @@ def test_more_than_one_row_rolls_back(connect) -> None:
 
 
 def test_never_prints_the_email(connect, capsys) -> None:
+    """Neither the success nor the dependents path prints the email."""
     connect(FakeConnection(rowcount=1))
     users_delete_one.lambda_handler({'email': 'secret.person@northwestern.edu'}, None)
     connect(FakeConnection(error=psycopg2.errors.ForeignKeyViolation()))

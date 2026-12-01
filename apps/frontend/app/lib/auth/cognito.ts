@@ -4,6 +4,7 @@
 import * as client from 'openid-client';
 import { callbackUrlFor, issuerFor, type AuthConfig } from './config';
 import type { SessionTokens } from './cookies';
+import type { PkceSession } from './pkce';
 
 const configurations = new Map<string, client.Configuration>();
 
@@ -39,7 +40,7 @@ export function cognitoClient(config: AuthConfig): client.Configuration {
 }
 
 /** Fresh one-time login values. Output: state, PKCE verifier and nonce. */
-export function createLoginValues(): { state: string; verifier: string; nonce: string } {
+export function createLoginValues(): PkceSession {
   return { state: client.randomState(), verifier: client.randomPKCECodeVerifier(), nonce: client.randomNonce() };
 }
 
@@ -49,7 +50,7 @@ export function createLoginValues(): { state: string; verifier: string; nonce: s
  */
 export async function buildAuthorizeUrl(
   config: AuthConfig,
-  { state, verifier, nonce }: { state: string; verifier: string; nonce: string },
+  { state, verifier, nonce }: PkceSession,
 ): Promise<URL> {
   return client.buildAuthorizationUrl(cognitoClient(config), {
     redirect_uri: callbackUrlFor(config),
@@ -76,10 +77,11 @@ function toSessionTokens(response: client.TokenEndpointResponse): SessionTokens 
 export async function exchangeCode(
   config: AuthConfig,
   params: URLSearchParams,
-  login: { state: string; verifier: string; nonce: string },
+  login: PkceSession,
 ): Promise<{ tokens: SessionTokens; sub: string }> {
   // Rebuilt on APP_URL (the request host differs behind Vercel's proxy) with only
   // code-flow params; a stray id_token would be read as a hybrid-flow response.
+  // openid-client also sends this URL, minus its query, as the token request's redirect_uri.
   const callbackUrl = new URL(callbackUrlFor(config));
   for (const name of ['code', 'state', 'iss']) {
     const value = params.get(name);
@@ -90,7 +92,6 @@ export async function exchangeCode(
     cognitoClient(config),
     callbackUrl,
     { pkceCodeVerifier: login.verifier, expectedState: login.state, expectedNonce: login.nonce, idTokenExpected: true },
-    { redirect_uri: callbackUrlFor(config) },
   );
   const sub = response.claims()?.sub;
   if (!sub) throw new Error('ID token has no sub');

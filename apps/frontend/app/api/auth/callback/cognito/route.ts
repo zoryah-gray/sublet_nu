@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { exchangeCode } from '@/app/lib/auth/cognito';
+import { exchangeCode, revokeRefreshToken } from '@/app/lib/auth/cognito';
 import { getAuthConfig } from '@/app/lib/auth/config';
 import { cookieNames, cookieOptions, noStore, setSessionCookies, tokensFitInCookies, type SessionTokens } from '@/app/lib/auth/cookies';
 import { loginErrorFromCognito, type LoginErrorCode } from '@/app/lib/auth/login-errors';
@@ -39,7 +39,11 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   } catch {
     return fail('failed');
   }
-  if (!tokensFitInCookies(tokens)) return fail('failed');
+  if (!tokensFitInCookies(tokens)) {
+    // No cookie will hold it, so logout could never revoke it.
+    if (tokens.refreshToken) await revokeRefreshToken(config, tokens.refreshToken);
+    return fail('failed');
+  }
 
   return finish(new URL('/browse', config.appUrl), tokens);
 }

@@ -112,10 +112,14 @@ describe('OAuth callback: token cookie size budget', () => {
   it('refuses a token too large for its cookie and sets no session', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const huge = await accessToken({ padding: 'x'.repeat(TOKEN_COOKIE_MAX_BYTES) });
-    await stubExchange(PKCE.nonce, { access: huge });
+    const { calls } = await stubExchange(PKCE.nonce, { access: huge });
     const response = await GET(callbackRequest(`code=code-1&state=${PKCE.state}`));
     expectFailedWithoutTokens(response);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('"event":"auth-token-large"'));
+    // The refresh token Cognito just issued is revoked, since no cookie holds it.
+    const revokes = calls.filter((c) => c.url.endsWith('/oauth2/revoke'));
+    expect(revokes).toHaveLength(1);
+    expect(new URLSearchParams(String(revokes[0].init?.body)).get('token')).toBe(REFRESH_TOKEN);
   });
 
   it('logs a large-but-allowed token by name and length only, then signs in', async () => {
