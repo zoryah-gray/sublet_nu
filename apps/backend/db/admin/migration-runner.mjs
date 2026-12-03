@@ -6,7 +6,7 @@ import { Signer } from '@aws-sdk/rds-signer';
 import { runner } from 'node-pg-migrate';
 import pg from 'pg';
 import { fileURLToPath } from 'url';
-import { sslOptions } from './db_ssl.mjs';
+import { describeError, sslOptions } from './db-connection.mjs';
 
 const MIGRATIONS_DIR = fileURLToPath(new URL('./migrations', import.meta.url));
 // node-pg-migrate logs this header right before applying each migration.
@@ -61,6 +61,7 @@ export const handler = async () => {
       dir: MIGRATIONS_DIR,
       migrationsTable: 'pgmigrations',
       direction: 'up',
+      // A slice bound over the pending files (slice(0, count)), not a loop: "all pending".
       count: Infinity,
       // The CLI defaults this to true; the programmatic API does not.
       singleTransaction: true,
@@ -72,8 +73,7 @@ export const handler = async () => {
     console.log('Migration run complete');
     return { applied: names };
   } catch (error) {
-    const pgcode = error?.code ?? 'none';
-    const errorType = error?.constructor?.name ?? 'Error';
+    const { pgcode, errorType } = describeError(error);
     if (current === null) {
       // TEMPORARY (see the diagnostic above): no migration has run, so no row
       // data can be in the message; log it in full to diagnose connection setup.

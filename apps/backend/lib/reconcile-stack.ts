@@ -2,11 +2,11 @@ import * as cdk from 'aws-cdk-lib';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
-import * as logs from 'aws-cdk-lib/aws-logs';
 import * as path from 'path';
 import * as rds from 'aws-cdk-lib/aws-rds';
 import { Construct } from 'constructs';
 import { DB_NAME } from './data-stack';
+import { functionLogGroup } from './function-log-group';
 import { pythonFunctionCode, utilsLayerCopy } from './python-function-code';
 
 export interface ReconcileStackProps extends cdk.StackProps {
@@ -50,10 +50,7 @@ export class ReconcileStack extends cdk.Stack {
         // Not a Cognito trigger, so it can wait out a cold start's first connection.
         DB_CONNECT_TIMEOUT: '10',
       },
-      logGroup: new logs.LogGroup(this, 'UsersSubsListFnLogs', {
-        retention: logs.RetentionDays.ONE_WEEK,
-        removalPolicy: cdk.RemovalPolicy.DESTROY,
-      }),
+      logGroup: functionLogGroup(this, 'UsersSubsListFnLogs'),
     });
 
     subsListFn.connections.allowTo(dbInstance, ec2.Port.tcp(5432), 'UsersSubsListFn to Postgres');

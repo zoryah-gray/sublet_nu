@@ -7,23 +7,16 @@
 // `created`, and is deleted afterwards.
 
 import { randomUUID } from 'crypto';
-import { Client, DatabaseError } from 'pg';
+import { Client } from 'pg';
+import { errorOf, testDatabaseUrl, uniqueBase } from './test-database';
 
-const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) {
-  throw new Error('DATABASE_URL is not set — DB tests need a migrated Postgres to run against.');
-}
+const databaseUrl = testDatabaseUrl();
 
 const TEST_DOMAIN = 'test.subletnu.invalid';
 const first = new Client({ connectionString: databaseUrl });
 const second = new Client({ connectionString: databaseUrl });
 const observer = new Client({ connectionString: databaseUrl });
 const created: string[] = [];
-
-/** A display-name base no real row uses. Output: lowercase letters only. */
-function uniqueBase(): string {
-  return `t${randomUUID().replace(/[^a-f]/g, '').slice(0, 10)}`;
-}
 
 /** Calls ensure_user on a client and records the sub for cleanup. Output: users.id. */
 async function ensureUser(client: Client, sub: string, email: string, fullName: string | null = null): Promise<string> {
@@ -56,17 +49,6 @@ async function blockedOnLock(pid: number): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
   throw new Error('second session never waited on a lock');
-}
-
-/** Runs a query expected to fail. Output: its SQLSTATE and constraint name. */
-async function errorOf(query: Promise<unknown>): Promise<{ code?: string; constraint?: string }> {
-  try {
-    await query;
-  } catch (err) {
-    if (err instanceof DatabaseError) return { code: err.code, constraint: err.constraint };
-    throw err;
-  }
-  throw new Error('expected the query to fail');
 }
 
 beforeAll(async () => {

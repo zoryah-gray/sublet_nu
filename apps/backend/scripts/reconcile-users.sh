@@ -6,9 +6,15 @@
 # Never prints emails or names. Works with macOS bash 3.2.
 #
 # Usage: scripts/reconcile-users.sh [--counts-only] <dev|prod>
-#   --counts-only  counts only (for public CI logs)
-# Exit: 0 when everything matches, 1 on any mismatch or error, 2 on bad usage.
-# Needs SubletNU-Reconcile-<env> deployed (CI deploys it) and AWS CLI credentials.
+#        scripts/reconcile-users.sh --check-conflict <sub> <dev|prod>
+#   --counts-only     counts only (for public CI logs)
+#   --check-conflict  triage an AccountEmailConflict alarm (ADR 10): is the blocking
+#                     row's sub (conflicting_sub= in ProvisionUserFn's log) still a
+#                     Cognito user? GONE = stale leftover; LIVE = both identities exist.
+# Exit: 0 when everything matches (or GONE), 1 on any mismatch or error, 2 on bad
+# usage, 3 when --check-conflict finds the sub LIVE.
+# Needs SubletNU-Reconcile-<env> deployed (CI deploys it) and AWS CLI credentials;
+# --check-conflict needs only the user pool.
 set -euo pipefail
 set -f
 export LC_ALL=C
@@ -38,21 +44,46 @@ require_subs() {
   fi
 }
 
+usage() {
+  echo "Usage: $0 [--counts-only] <dev|prod>" >&2
+  echo "       $0 --check-conflict <sub> <dev|prod>" >&2
+  exit 2
+}
+
 counts_only=false
+conflict_sub=
 if [[ "${1:-}" == --counts-only ]]; then
   counts_only=true
   shift
+elif [[ "${1:-}" == --check-conflict ]]; then
+  conflict_sub="${2:-}"
+  [[ "$conflict_sub" =~ $SUB_PATTERN ]] || usage
+  shift 2
 fi
 environment="${1:-}"
-if [[ "$environment" != dev && "$environment" != prod ]]; then
-  echo "Usage: $0 [--counts-only] <dev|prod>" >&2
-  exit 2
+[[ "$environment" == dev || "$environment" == prod ]] || usage
+
+pool_id=$(stack_output "SubletNU-Auth-$environment" UserPoolId)
+if [[ -z "$pool_id" ]]; then
+  echo "SubletNU-Auth-$environment isn't deployed." >&2
+  exit 1
+fi
+
+if [[ -n "$conflict_sub" ]]; then
+  # A disabled user still exists, so it counts as LIVE.
+  enabled=$(aws cognito-idp list-users --region "$REGION" --user-pool-id "$pool_id" \
+    --filter "sub = \"$conflict_sub\"" --query 'Users[0].Enabled' --output text)
+  case "$enabled" in
+    None) echo "GONE: $conflict_sub is not a Cognito user. Stale leftover row; fast-track (ADR 10)."; exit 0 ;;
+    True) echo "LIVE: $conflict_sub is an enabled Cognito user. Both identities exist; full review (ADR 10)."; exit 3 ;;
+    False) echo "LIVE (disabled): $conflict_sub is a disabled Cognito user. Both identities exist; full review (ADR 10)."; exit 3 ;;
+    *) echo "Unexpected list-users result; stopping." >&2; exit 1 ;;
+  esac
 fi
 
 function_name=$(stack_output "SubletNU-Reconcile-$environment" UsersSubsListFunctionName)
-pool_id=$(stack_output "SubletNU-Auth-$environment" UserPoolId)
-if [[ -z "$function_name" || -z "$pool_id" ]]; then
-  echo "SubletNU-Reconcile-$environment or SubletNU-Auth-$environment isn't deployed." >&2
+if [[ -z "$function_name" ]]; then
+  echo "SubletNU-Reconcile-$environment isn't deployed." >&2
   exit 1
 fi
 

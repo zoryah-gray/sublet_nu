@@ -13,7 +13,7 @@ QUERY = 'SELECT cognito_sub::text FROM users WHERE deleted_at IS NULL ORDER BY 1
 GENERIC_FAILURE = 'UsersSubsListFn failed; see its CloudWatch logs'
 
 
-def lambda_handler(event, context):
+def lambda_handler(event: dict, context: object) -> dict:
     """Lists active users' Cognito subs.
 
     Input: ignored. Output: {'subs': [str, ...]}, sorted. Raises a generic message on any database error.

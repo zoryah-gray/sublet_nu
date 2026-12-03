@@ -99,6 +99,12 @@ const PLACE_TYPES: readonly PlaceType[] = ['entire', 'private'];
 const MAX_STAY_DAYS = 731;
 const DAY_MS = 86_400_000;
 
+// The calendar changes once a year, by migration, but a term filter needs it on
+// every search: cached per process so filtered searches don't pay an extra
+// round trip. A failed read isn't cached. Deploys restart the process anyway.
+const CALENDAR_TTL_MS = 60 * 60 * 1000;
+let calendarCache: { loadedAt: number; calendar: Promise<AcademicCalendarYear[]> } | undefined;
+
 const TERM_RULES: Record<Exclude<TermSelectionResult, { ok: true }>['reason'], string> = {
   'not-a-list': 'must be a list of term ids',
   empty: 'must not be empty',
@@ -247,12 +253,6 @@ export async function searchSublets(
     rank: row.rank,
   }));
 }
-
-// The calendar changes once a year, by migration, but a term filter needs it on
-// every search: cached per process so filtered searches don't pay an extra
-// round trip. A failed read isn't cached. Deploys restart the process anyway.
-const CALENDAR_TTL_MS = 60 * 60 * 1000;
-let calendarCache: { loadedAt: number; calendar: Promise<AcademicCalendarYear[]> } | undefined;
 
 /** Drops the cached calendar (tests, or after a calendar migration in a long-lived process). */
 export function clearAcademicCalendarCache(): void {

@@ -9,32 +9,15 @@
 // renter) belongs to the repository layer, which doesn't exist yet. No
 // state-machine column is touched here, so there's no illegal transition to test.
 
-import { Client, DatabaseError } from 'pg';
+import { Client } from 'pg';
 import { approximateCoords, formatApproximateStreet } from '@sublet-nu/shared';
+import { errorOf, insertUser, randomName, testDatabaseUrl, useRolledBackTransaction } from './test-database';
 
-const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) {
-  // Fail loudly instead of skipping, so a misconfigured CI can't pass green.
-  throw new Error('DATABASE_URL is not set — DB tests need a migrated Postgres to run against.');
-}
+const databaseUrl = testDatabaseUrl();
 
 const client = new Client({ connectionString: databaseUrl });
 
-beforeAll(async () => {
-  await client.connect();
-});
-
-afterAll(async () => {
-  await client.end();
-});
-
-beforeEach(async () => {
-  await client.query('BEGIN');
-});
-
-afterEach(async () => {
-  await client.query('ROLLBACK');
-});
+useRolledBackTransaction(client);
 
 type SubletOverrides = {
   zipCode?: string;
@@ -49,11 +32,7 @@ type SubletOverrides = {
 
 /** Inserts the minimum user + sublet rows the FKs require, returning their ids. */
 async function insertOwnerAndSublet(overrides: SubletOverrides = {}) {
-  const owner = await client.query<{ id: string }>(
-    `INSERT INTO users (cognito_sub, display_name, email) VALUES (gen_random_uuid(), $1, $2) RETURNING id`,
-    [`test.owner.${Math.random().toString(36).slice(2)}`, `test.owner.${Math.random().toString(36).slice(2)}@u.northwestern.edu`],
-  );
-  const ownerId = owner.rows[0].id;
+  const { id: ownerId } = await insertUser(client, `${randomName('test.owner')}@u.northwestern.edu`);
 
   // coordinatesSql is test-authored SQL (never user input), interpolated only so
   // geometry edge cases like POINT EMPTY can be expressed.
@@ -83,17 +62,6 @@ async function insertOwnerAndSublet(overrides: SubletOverrides = {}) {
     ],
   );
   return { ownerId, subletId: sublet.rows[0].id };
-}
-
-/** Runs a query expected to fail and returns the Postgres SQLSTATE and constraint name it failed with. */
-async function errorOf(query: Promise<unknown>): Promise<{ code?: string; constraint?: string }> {
-  try {
-    await query;
-  } catch (err) {
-    if (err instanceof DatabaseError) return { code: err.code, constraint: err.constraint };
-    throw err;
-  }
-  throw new Error('Expected the query to fail, but it succeeded.');
 }
 
 /** SQLSTATE only, for failures where the constraint name doesn't matter. */

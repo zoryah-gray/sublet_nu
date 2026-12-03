@@ -3,9 +3,11 @@ import json
 import os
 import time
 from functools import cache
+from typing import Protocol
 
 import boto3
 import psycopg2
+from botocore.client import BaseClient
 from psycopg2.extensions import connection
 
 db_host = os.environ.get('DB_HOST')
@@ -17,14 +19,32 @@ aws_region = os.environ.get('AWS_REGION')
 db_connect_timeout = int(os.environ.get('DB_CONNECT_TIMEOUT') or 3)
 # Amazon's public RDS root CAs (https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem).
 RDS_CA_BUNDLE = os.path.join(os.path.dirname(__file__), 'rds-global-bundle.pem')
+# Lowercased libpq connect-failure text -> the category logged instead of the message,
+# first match wins. The message is never logged: it can carry hosts and addresses.
+CONNECT_FAILURE_KINDS = (
+    ('timeout expired', 'timeout'),
+    ('authentication', 'auth'),
+    ('password', 'auth'),
+    ('certificate', 'tls'),
+    ('ssl', 'tls'),
+    ('could not translate host name', 'dns'),
+    ('connection refused', 'refused'),
+)
 
 # True until this container's first successful connection: separates cold-start
 # connect times from warm ones in the db-connect log.
 _cold = True
 
 
+class LambdaContext(Protocol):
+    """The part of the Lambda context object these functions use."""
+
+    def get_remaining_time_in_millis(self) -> int:
+        """Milliseconds left before Lambda (or the trigger's caller) gives up."""
+
+
 @cache
-def _rds_client():
+def _rds_client() -> BaseClient:
     """boto3 RDS client, built once per Lambda container (client creation is slow)."""
     return boto3.client('rds', region_name=aws_region)
 
@@ -72,3 +92,12 @@ def get_db_connection() -> connection:
     _cold = False
     return conn
 
+
+def connect_failure_kind(error: psycopg2.OperationalError) -> str:
+    """Classifies a failed connect so a broken setup (auth, tls, dns) isn't read as slowness.
+
+    Input: error from get_db_connection (no query has run, so it holds no row data).
+    Output: a CONNECT_FAILURE_KINDS category, else 'other'.
+    """
+    message = str(error).lower()
+    return next((kind for needle, kind in CONNECT_FAILURE_KINDS if needle in message), 'other')

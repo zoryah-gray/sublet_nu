@@ -4,7 +4,7 @@
 //   reconcile query needs exactly those two, so the role can't read emails or
 //   names, or write anything. app_user would have worked but keeps gaining
 //   writes as the API grows; a monthly read job shouldn't inherit them.
-// - The role itself is created by RoleSettingsFn (functions/migrations/role_settings.mjs)
+// - The role itself is created by RoleSettingsFn (db/admin/role-settings.mjs)
 //   as master: CREATE ROLE needs CREATEROLE, which migrator_role lacks. The grant
 //   is here because migrator_role owns users.
 // - On RDS (rds_iam exists) a missing role is a deploy-order mistake, so this

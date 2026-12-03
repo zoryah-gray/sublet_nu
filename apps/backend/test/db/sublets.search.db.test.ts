@@ -20,30 +20,13 @@ import {
   type SearchSubletsOptions,
 } from '../../db/repositories/sublets';
 import { buildTermsForDate, matchesTermSelection, offeredTerms, type AcademicCalendarYear } from '@sublet-nu/shared';
+import { insertUser, randomName, testDatabaseUrl, useRolledBackTransaction } from './test-database';
 
-const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) {
-  // Fail loudly instead of skipping, so a misconfigured CI can't pass green.
-  throw new Error('DATABASE_URL is not set — DB tests need a migrated Postgres to run against.');
-}
+const databaseUrl = testDatabaseUrl();
 
 const client = new Client({ connectionString: databaseUrl });
 
-beforeAll(async () => {
-  await client.connect();
-});
-
-afterAll(async () => {
-  await client.end();
-});
-
-beforeEach(async () => {
-  await client.query('BEGIN');
-});
-
-afterEach(async () => {
-  await client.query('ROLLBACK');
-});
+useRolledBackTransaction(client);
 
 type ListingOverrides = {
   monthlyRent?: number;
@@ -55,10 +38,7 @@ type ListingOverrides = {
 
 /** Inserts an owner plus one sublet with the given title (public by default), returning the sublet id. */
 async function insertListing(title: string, overrides: ListingOverrides = {}): Promise<string> {
-  const owner = await client.query<{ id: string }>(
-    `INSERT INTO users (cognito_sub, display_name, email) VALUES (gen_random_uuid(), $1, $2) RETURNING id`,
-    [`search.owner.${Math.random().toString(36).slice(2)}`, `search.owner.${Math.random().toString(36).slice(2)}@u.northwestern.edu`],
-  );
+  const owner = await insertUser(client, `${randomName('search.owner')}@u.northwestern.edu`);
   const sublet = await client.query<{ id: string }>(
     `INSERT INTO sublets (
        owner_id, title, street_address, city, state, zip_code, coordinates,
@@ -69,7 +49,7 @@ async function insertListing(title: string, overrides: ListingOverrides = {}): P
                daterange($5::date, $6::date, '[]'), 'Search test listing.', $4, $7)
      RETURNING id`,
     [
-      owner.rows[0].id,
+      owner.id,
       title,
       overrides.monthlyRent ?? 1450,
       overrides.displayStatus ?? 'public',

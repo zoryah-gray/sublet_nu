@@ -5,37 +5,17 @@
 // transactional), runs the migration's up SQL, then acts as the role with SET LOCAL ROLE.
 // Needs a superuser DATABASE_URL, as local Docker and CI have.
 
-import { execFileSync } from 'child_process';
-import * as path from 'path';
-import { pathToFileURL } from 'url';
 import { Client } from 'pg';
+import { migrationSql } from './migration-sql';
+import { insertUser, randomName, testDatabaseUrl, useRolledBackTransaction } from './test-database';
 
-const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) {
-  throw new Error('DATABASE_URL is not set — DB tests need a migrated Postgres to run against.');
-}
+const databaseUrl = testDatabaseUrl();
 
-const MIGRATION = path.join(__dirname, '../../db/migrations/1796101774483_reconcile-reader-grant.mjs');
+const MIGRATION = '1796101774483_reconcile-reader-grant.mjs';
 const client = new Client({ connectionString: databaseUrl });
 
-/**
- * The SQL a migration's up or down passes to pgm.sql. Runs in a child Node process
- * because Jest (ts-jest, CommonJS) can't import the .mjs migration directly.
- * Input: 'up' | 'down'. Output: the concatenated SQL.
- */
-function migrationSql(direction: 'up' | 'down'): string {
-  const script = `
-    const migration = await import(process.argv[1]);
-    let sql = '';
-    migration[process.argv[2]]({ sql: (text) => { sql += text; } });
-    process.stdout.write(sql);`;
-  return execFileSync(process.execPath, ['--input-type=module', '-e', script, pathToFileURL(MIGRATION).href, direction], {
-    encoding: 'utf8',
-  });
-}
-
-const upSql = migrationSql('up');
-const downSql = migrationSql('down');
+const upSql = migrationSql(MIGRATION, 'up');
+const downSql = migrationSql(MIGRATION, 'down');
 
 /** Runs sql as reconcile_reader, inside a savepoint so a permission error doesn't abort the test's transaction. */
 async function asReader(sql: string): Promise<{ rows: Record<string, unknown>[] }> {
@@ -52,32 +32,13 @@ async function asReader(sql: string): Promise<{ rows: Record<string, unknown>[] 
   }
 }
 
-beforeAll(async () => {
-  await client.connect();
-});
-
-afterAll(async () => {
-  await client.end();
-});
-
-beforeEach(async () => {
-  await client.query('BEGIN');
-});
-
-afterEach(async () => {
-  await client.query('ROLLBACK');
-});
+useRolledBackTransaction(client);
 
 describe('reconcile_reader grant migration', () => {
   beforeEach(async () => {
     await client.query('CREATE ROLE reconcile_reader LOGIN');
     await client.query(upSql);
-    const local = `reconcile.test.${Math.random().toString(36).slice(2)}`;
-    await client.query(
-      `INSERT INTO users (cognito_sub, display_name, email, campus_id)
-       VALUES (gen_random_uuid(), $1, $2, campus_for_email($2))`,
-      [local, `${local}@northwestern.edu`],
-    );
+    await insertUser(client, `${randomName('reconcile.test')}@northwestern.edu`);
   });
 
   test('can run the reconcile query (happy path)', async () => {
@@ -95,6 +56,7 @@ describe('reconcile_reader grant migration', () => {
   });
 
   test.each([
+    // Privileges are checked before constraints, so a complete row isn't needed to get 42501.
     ['insert', "INSERT INTO users (cognito_sub, display_name, email) VALUES (gen_random_uuid(), 'x', 'x@northwestern.edu')"],
     ['update', 'UPDATE users SET deleted_at = now()'],
     ['delete', 'DELETE FROM users'],

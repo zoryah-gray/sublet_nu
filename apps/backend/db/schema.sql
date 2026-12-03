@@ -1,6 +1,6 @@
 -- SubletNU — schema.sql (Not applied as a migration)
 -- Hand-maintained snapshot of the schema AFTER the latest migration in
--- db/migrations/ (currently 1796101774482_ensure-user-function). The migrations
+-- db/migrations/ (currently 1796101774486_ensure-user-concurrency). The migrations
 -- are what actually build the database; keep this file in sync with them.
 -- Conventions per .claude/docs/sql.md: snake_case, plural tables, timestamptz UTC,
 --
@@ -59,11 +59,13 @@ CREATE TABLE users (
   is_public     boolean NOT NULL DEFAULT false,
   created_at    timestamptz NOT NULL DEFAULT now(),  -- frontend's `joinedAt` — renamed at the repository/DTO layer, not here
   deleted_at    timestamptz,                     -- soft-delete marker. NULL = active account.
-  campus_id     uuid REFERENCES campuses(id) ON DELETE RESTRICT   -- from the email domain; nullable until the contract migration sets NOT NULL
+  campus_id     uuid NOT NULL REFERENCES campuses(id) ON DELETE RESTRICT   -- from the email domain (campus_for_email), set by ensure_user
 );
 
 -- ensure_user(sub, email, full_name) -> users.id: find-or-create by cognito_sub
--- (1796101774482_ensure-user-function). The only code that creates users rows.
+-- (1796101774482, concurrency fixes in 1796101774486). The only code that creates users rows.
+-- account_conflict_owner(email) -> (cognito_sub, is_deleted): which row holds an
+-- email, for triaging users_email_key conflicts (1796101774484). Never returns the email.
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- sublets

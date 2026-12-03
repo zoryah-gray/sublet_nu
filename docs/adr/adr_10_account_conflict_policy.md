@@ -72,7 +72,10 @@ For security reasons, it is best to raise a 409 and investigate the cause. The s
 > - a Cognito user deleted outside the app;
 > - a soft-deleted row that still holds the email, because `UNIQUE (email)` covers deleted rows.
 >
-> To triage, check whether the blocking row's sub is still a live Cognito user. That's one `list-users --filter 'sub = "<old-sub>"'` call.
+> To triage, check whether the blocking row's sub is still a live Cognito user.
+>
+> - ProvisionUserFn's conflict log line names that sub (`conflicting_sub=… old_row_deleted=…`), looked up with `account_conflict_owner(email)`, a Postgres function so the TypeScript API can reuse it (ADR 11).
+> - `scripts/reconcile-users.sh --check-conflict <sub> <env>` answers with one `list-users` call.
 >
 > - **Gone:** stale leftover. Fast-track it by soft-deleting the row and freeing its email so `ensure_user` creates a fresh row. Never re-point the old row to the new sub.
 > - **Live:** both identities exist right now. Do a full review.

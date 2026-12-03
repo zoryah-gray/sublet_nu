@@ -2,16 +2,16 @@ import * as cdk from 'aws-cdk-lib';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
-import * as logs from 'aws-cdk-lib/aws-logs';
 import * as rds from 'aws-cdk-lib/aws-rds';
 import { Construct } from 'constructs';
 import { DB_NAME } from './data-stack';
+import { functionLogGroup } from './function-log-group';
 import { MIGRATION_FUNCTIONS_RUNTIME, migrationFunctionCode } from './migration-function-code';
 
 export interface MasterSqlFunctionProps {
   /** Construct id of the function; its log group is `${functionId}Logs`. */
   functionId: string;
-  /** File in functions/migrations, e.g. 'role_settings.mjs'; the handler is its `handler` export. */
+  /** File in db/admin, e.g. 'role-settings.mjs'; the handler is its `handler` export. */
   handlerFile: string;
   vpc: ec2.IVpc;
   dbInstance: rds.DatabaseInstance;
@@ -62,10 +62,7 @@ export function masterSqlFunction(scope: Construct, props: MasterSqlFunctionProp
       DB_NAME,
       DB_SECRET_ARN: masterSecret.secretArn,
     },
-    logGroup: new logs.LogGroup(scope, `${functionId}Logs`, {
-      retention: logs.RetentionDays.ONE_WEEK,
-      removalPolicy: cdk.RemovalPolicy.DESTROY,
-    }),
+    logGroup: functionLogGroup(scope, `${functionId}Logs`),
   });
 
   fn.connections.allowTo(dbInstance, ec2.Port.tcp(5432), `${functionId} to Postgres`);

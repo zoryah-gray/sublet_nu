@@ -60,7 +60,8 @@ AWS account with a target budget under $30/month.
 
 Detailed rules: see `.claude/docs/cost-guardrails.md`, `.claude/docs/security-review.md`,
 `.claude/docs/iac-review.md`, `.claude/docs/migrations.md`, `.claude/docs/sql.md`,
-`.claude/docs/data-validation.md` (which layer — form, server, DB — enforces each rule)
+`.claude/docs/data-validation.md` (which layer — form, server, DB — enforces each rule),
+`.claude/docs/quality-verification.md` (code-quality audit run over the branch before the explain-back gate and the PR)
 
 ### Non-negotiable
 

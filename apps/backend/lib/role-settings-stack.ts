@@ -31,7 +31,7 @@ export class RoleSettingsStack extends cdk.Stack {
 
     const roleSettingsFn = masterSqlFunction(this, {
       functionId: 'RoleSettingsFn',
-      handlerFile: 'role_settings.mjs',
+      handlerFile: 'role-settings.mjs',
       vpc,
       dbInstance,
     });

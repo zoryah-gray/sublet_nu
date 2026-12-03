@@ -1,0 +1,11 @@
+import * as cdk from 'aws-cdk-lib';
+
+export const TEST_ENV = { account: '123456789012', region: 'us-east-2' };
+
+/**
+ * A CDK app for stack tests, with asset bundling skipped (no pip or Docker in tests).
+ * Input: extra context, e.g. alertEmail. Output: the app.
+ */
+export function testApp(context: Record<string, string> = {}): cdk.App {
+  return new cdk.App({ context: { 'aws:cdk:bundling-stacks': [], ...context } });
+}

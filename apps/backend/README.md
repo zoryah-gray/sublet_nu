@@ -87,7 +87,7 @@ the migrations have run.
 RDS sits in isolated subnets, so migrations there run through
 `MigrationRunnerFn` (`lib/migration-stack.ts`), not from a laptop or CI. It
 logs in as **`migrator_role`** with an IAM token and applies every pending file
-bundled from `db/migrations/` in one transaction (`pgmigrations` tracks them).
+bundled from `db/migrations/` in one transaction (`pgmigrations` tracks them). The runner's code, and the one-time role Lambdas, are in `db/admin/`.
 
 Four Postgres credentials, each with one job:
 

@@ -147,10 +147,10 @@ def test_database_errors_are_generic_and_never_expose_postgres_detail(connect) -
 @pytest.mark.parametrize('message, kind', [
     ('connection to server at "db.internal" (10.0.3.7), port 5432 failed: timeout expired', 'timeout'),
     ('connection to server at "db.internal" (10.0.3.7), port 5432 failed: FATAL:  PAM authentication failed for user "migrator_role"', 'auth'),
-    ('could not translate host name "db.internal" to address', 'other'),
+    ('could not translate host name "db.internal" to address', 'dns'),
 ])
 def test_connection_failure_is_generic_and_logs_only_its_kind(monkeypatch: pytest.MonkeyPatch, connect, capsys, message, kind) -> None:
-    """Connect failures log only timeout, auth or other, and raise the generic message."""
+    """Connect failures log only their category (utils.connect_failure_kind), never the host, and raise the generic message."""
     def refuse():
         """Fails to connect with the parametrized psycopg2 message."""
         raise psycopg2.OperationalError(message)
