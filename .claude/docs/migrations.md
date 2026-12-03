@@ -20,6 +20,12 @@ Each step is its own PR and its own deploy. Steps 1 and 5 are never in the same 
 - Every migration has a tested `down`.
 - No migration holds a lock on a large table without a `lock_timeout`.
 - Adding an index on a populated table uses `CREATE INDEX CONCURRENTLY`.
-- Adding a `NOT NULL` column with a default is safe on modern Postgres; adding
-  `NOT NULL` to an existing column requires a validated CHECK constraint first.
+- Adding a `NOT NULL` column with a default is safe on modern Postgres.
+- Adding `NOT NULL` to an existing column: MigrationRunnerFn applies all pending
+  migrations in **one transaction** (`singleTransaction: true`), and every lock is
+  held until it commits. So the validated-CHECK pattern (`ADD CONSTRAINT … NOT VALID`,
+  `VALIDATE`, then `SET NOT NULL`) only shortens the lock if the migration calls
+  `pgm.noTransaction()`, which costs atomicity and `SET LOCAL lock_timeout`. Use a plain
+  `SET NOT NULL` until a full scan of the table would take about a second; past that,
+  use the pattern with `noTransaction()` and make every step safe to re-run.
 - Migrations are reviewed against the currently deployed schema, not against main.

@@ -38,7 +38,7 @@ function requireCoordinate(field: CoordinateInputField, value: unknown, limit: n
 /**
  * Whether a point lies inside any bounding box of the owner's campus.
  * Input: db, owner users.id, latitude, longitude.
- * Output: true inside; false outside, or when the owner is missing, deleted or has no campus.
+ * Output: true inside; false outside, or when the owner is missing, deleted or their campus has no bounds.
  * Throws CoordinateInputError for a non-finite or out-of-range coordinate.
  */
 export async function isWithinOwnerCampus(

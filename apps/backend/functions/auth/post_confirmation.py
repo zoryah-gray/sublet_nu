@@ -1,39 +1,30 @@
-"""Cognito PostConfirmation trigger: inserts the users row on a user's first sign-in."""
-import re
-
+"""Cognito PostConfirmation trigger: creates the users row on a user's first sign-in, via ensure_user()."""
 import psycopg2
-from psycopg2.extensions import cursor
+from psycopg2.extensions import connection, cursor
 
-from utils import get_db_connection
+from utils import LambdaContext, connect_failure_kind, get_db_connection
 
 # Raised messages reach the user via the callback URL; details stay in CloudWatch.
 GENERIC_FAILURE = 'Account setup failed. Please try signing in again later.'
+EMAIL_CONSTRAINT = 'users_email_key'
+DISPLAY_NAME_CONSTRAINT = 'users_display_name_key'
+# Cognito's 5 s clock starts before the Lambda's (cold init, invoke latency), so the
+# margin covers that as well as logging and returning after a canceled query.
+DEADLINE_MARGIN_MS = 1000
+MIN_STATEMENT_TIMEOUT_MS = 100
+# 40P01 and 40001. ensure_user is idempotent per sub, so re-running it is safe.
+RETRYABLE_ROLLBACKS = (psycopg2.errors.DeadlockDetected, psycopg2.errors.SerializationFailure)
+ROLLBACK_RETRIES = 1
 
 
-def derive_base_display_name(email: str) -> str:
-    """Email local part, lowercased, trailing digits stripped.
+def set_query_deadline(cur: cursor, context: LambdaContext) -> None:
+    """Caps this transaction's statements at the Lambda's remaining time, minus a margin.
 
-    Input: "AllyGoodman2021@northwestern.edu". Output: "allygoodman".
+    Input: open cursor, Lambda context. app_user's own statement_timeout (5 s)
+    outlasts Cognito's whole trigger budget.
     """
-    local_part = email.split('@')[0].lower()
-    return re.sub(r'\d+$', '', local_part) or local_part
-
-
-def pick_unique_display_name(cur: cursor, base: str) -> str:
-    """Returns base if unused, else base + the smallest free suffix >= 2.
-
-    Input: open cursor, base name. Output: "allygoodman", "allygoodman2", ...
-    Concurrent sign-ups can pick the same name; UNIQUE(display_name) rejects the second.
-    """
-    like_pattern = base.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
-    cur.execute("SELECT display_name FROM users WHERE display_name LIKE %s", (like_pattern,))
-    taken = {row[0] for row in cur.fetchall()}
-    if base not in taken:
-        return base
-    suffix = 2
-    while f'{base}{suffix}' in taken:
-        suffix += 1
-    return f'{base}{suffix}'
+    timeout_ms = max(context.get_remaining_time_in_millis() - DEADLINE_MARGIN_MS, MIN_STATEMENT_TIMEOUT_MS)
+    cur.execute("SELECT set_config('statement_timeout', %s, true)", (str(timeout_ms),))
 
 
 def derive_full_name(attributes: dict[str, str]) -> str | None:
@@ -50,10 +41,54 @@ def derive_full_name(attributes: dict[str, str]) -> str | None:
     return joined or None
 
 
-def lambda_handler(event: dict, context: object) -> dict:
-    """Inserts the users row for PostConfirmation_ConfirmSignUp events.
+def describe_conflict_owner(conn: connection, email: str, context: LambdaContext) -> str:
+    """Which row already holds this email: its sub and whether it's soft-deleted, never the email.
 
-    Input: Cognito trigger event. Output: the same event. Raises GENERIC_FAILURE on any error.
+    Input: connection (previous transaction rolled back), email, Lambda context.
+    Output: "conflicting_sub=<sub> old_row_deleted=<true|false>", "conflicting_sub=none"
+    if the row is gone, or "conflicting_sub=unknown" if the lookup itself fails.
+    """
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                set_query_deadline(cur, context)
+                cur.execute('SELECT cognito_sub::text, is_deleted FROM account_conflict_owner(%s)', (email,))
+                row = cur.fetchone()
+    except psycopg2.Error:
+        return 'conflicting_sub=unknown'
+    if row is None:
+        return 'conflicting_sub=none'
+    return f'conflicting_sub={row[0]} old_row_deleted={str(row[1]).lower()}'
+
+
+def run_ensure_user(conn: connection, sub: str, email: str, full_name: str | None, context: LambdaContext) -> None:
+    """Runs ensure_user in its own transaction, retried once after a deadlock or serialization failure.
+
+    Input: open connection, the user's sub, email and full name, Lambda context.
+    Postgres aborts the whole transaction for those two errors, so the retry has to
+    be a new transaction here; ensure_user can't catch them itself. Skipped when the
+    deadline couldn't fit another attempt. Raises the last error otherwise.
+    """
+    for attempt in range(ROLLBACK_RETRIES + 1):
+        try:
+            with conn:
+                with conn.cursor() as cur:
+                    set_query_deadline(cur, context)
+                    cur.execute('SELECT ensure_user(%s, %s, %s)', (sub, email, full_name))
+            return
+        except RETRYABLE_ROLLBACKS as e:
+            out_of_time = context.get_remaining_time_in_millis() - DEADLINE_MARGIN_MS <= MIN_STATEMENT_TIMEOUT_MS
+            if attempt == ROLLBACK_RETRIES or out_of_time:
+                raise
+            print(f"Provisioning retry for sub={sub}: {type(e).__name__} pgcode={e.pgcode}")
+
+
+def lambda_handler(event: dict, context: LambdaContext) -> dict:
+    """Creates the users row for PostConfirmation_ConfirmSignUp events.
+
+    Input: Cognito trigger event, Lambda context. Output: the same event.
+    Transient DB errors return the event (sign-in proceeds; reconciliation repairs
+    the missing row). Anything else raises GENERIC_FAILURE, which blocks sign-in.
     """
     if event.get('triggerSource') != 'PostConfirmation_ConfirmSignUp':
         return event
@@ -71,22 +106,23 @@ def lambda_handler(event: dict, context: object) -> dict:
     conn = None
     try:
         conn = get_db_connection()
-        with conn:
-            with conn.cursor() as cur:
-                display_name = pick_unique_display_name(cur, derive_base_display_name(email))
-                # ON CONFLICT makes Cognito's retries idempotent.
-                cur.execute(
-                    """
-                    INSERT INTO users (cognito_sub, email, display_name, full_name)
-                    VALUES (%s, %s, %s, %s)
-                    ON CONFLICT (cognito_sub) DO NOTHING
-                    """,
-                    (sub, email.lower(), display_name, derive_full_name(attributes)),
-                )
+        run_ensure_user(conn, sub, email, derive_full_name(attributes), context)
     except psycopg2.errors.UniqueViolation as e:
-        # display_name race or email re-registered under a new sub.
-        print(f"Provisioning unique violation for sub={sub}: constraint={e.diag.constraint_name}")
+        constraint = e.diag.constraint_name
+        if constraint == DISPLAY_NAME_CONSTRAINT:
+            # ensure_user's retries lost to concurrent sign-ups with the same name base:
+            # contention, so it passes through like the transient errors below.
+            print(f"Provisioning DB error for sub={sub}: UniqueViolation constraint={constraint} transient")
+            return event
+        owner = f' {describe_conflict_owner(conn, email, context)}' if constraint == EMAIL_CONSTRAINT else ''
+        print(f"Provisioning unique violation for sub={sub}: constraint={constraint}{owner}")
         raise Exception(GENERIC_FAILURE) from e
+    except psycopg2.OperationalError as e:
+        # Failing doesn't help: Cognito keeps the user either way and never reruns this
+        # trigger for Google users, so sign-in proceeds and reconciliation repairs the row.
+        detail = f'connect={connect_failure_kind(e)}' if conn is None else f'pgcode={e.pgcode}'
+        print(f"Provisioning DB error for sub={sub}: {type(e).__name__} {detail} transient")
+        return event
     except psycopg2.Error as e:
         # pgcode only: Postgres messages can include the failing row (emails, names).
         print(f"Provisioning DB error for sub={sub}: {type(e).__name__} pgcode={e.pgcode}")

@@ -10,9 +10,7 @@
 // Every step is idempotent, so rerunning is safe. The timeouts apply to sessions
 // opened after the run; Lambdas reconnect per container. The event is ignored.
 
-import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
-import pg from 'pg';
-import { sslOptions } from './db_ssl.mjs';
+import { describeError, masterClient, runSteps } from './db-connection.mjs';
 
 // [step label, SQL]. Static SQL only; labels are what gets logged.
 // statement_timeout: no app query should run longer. lock_timeout: fail fast
@@ -33,44 +31,18 @@ const STEPS = [
 ];
 
 /**
- * Reads the master username/password from the RDS-generated secret.
- * Output: { username, password }.
- */
-async function masterCredentials() {
-  const response = await new SecretsManagerClient({}).send(
-    new GetSecretValueCommand({ SecretId: process.env.DB_SECRET_ARN }),
-  );
-  const { username, password } = JSON.parse(response.SecretString);
-  return { username, password };
-}
-
-/**
  * Runs every step as master in one transaction, then reads the settings back.
  * Input: ignored. Output: { completed: step labels, settings: app_user's role settings,
  * reconcileReaderIam: whether reconcile_reader can log in with IAM }.
  * Throws on any failure (nothing is kept).
  */
 export const handler = async () => {
-  const { username, password } = await masterCredentials();
-  const client = new pg.Client({
-    host: process.env.DB_HOST,
-    port: Number(process.env.DB_PORT),
-    database: process.env.DB_NAME,
-    user: username,
-    password,
-    ssl: sslOptions(),
-    connectionTimeoutMillis: 5000,
-  });
+  const client = await masterClient();
 
   let step = 'connect';
   try {
     await client.connect();
-    await client.query('BEGIN');
-    for (const [label, sql] of STEPS) {
-      step = label;
-      await client.query(sql);
-    }
-    await client.query('COMMIT');
+    await runSteps(client, STEPS, (label) => { step = label; });
     step = 'read back';
     const { rows } = await client.query(
       "SELECT unnest(setconfig) AS setting FROM pg_db_role_setting WHERE setrole = 'app_user'::regrole AND setdatabase = 0",
@@ -85,8 +57,7 @@ export const handler = async () => {
     return result;
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
-    const pgcode = error?.code ?? 'none';
-    const errorType = error?.constructor?.name ?? 'Error';
+    const { pgcode, errorType } = describeError(error);
     console.error(`Role settings failed: step=${step} pgcode=${pgcode} type=${errorType}`);
     throw new Error(`Role settings failed at "${step}" (pgcode=${pgcode}, type=${errorType})`);
   } finally {

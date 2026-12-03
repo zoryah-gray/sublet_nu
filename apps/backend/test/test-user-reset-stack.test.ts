@@ -1,16 +1,15 @@
-import * as cdk from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { DataStack } from '../lib/data-stack';
 import { TestUserResetStack } from '../lib/test-user-reset-stack';
 import type { DeployEnvironment } from '../lib/auth-stack';
+import { TEST_ENV, testApp } from './cdk-test-app';
 
-const env = { account: '123456789012', region: 'us-east-2' };
 
-/** Synthesizes the stack for an environment. Bundling is skipped (no pip in tests). */
+/** Synthesizes the stack for an environment. */
 function synth(environment: DeployEnvironment): Template {
-  const app = new cdk.App({ context: { 'aws:cdk:bundling-stacks': [] } });
-  const data = new DataStack(app, 'Data', { env });
-  const stack = new TestUserResetStack(app, 'Reset', { env, environment, vpc: data.vpc, dbInstance: data.dbInstance });
+  const app = testApp();
+  const data = new DataStack(app, 'Data', { env: TEST_ENV });
+  const stack = new TestUserResetStack(app, 'Reset', { env: TEST_ENV, environment, vpc: data.vpc, dbInstance: data.dbInstance });
   return Template.fromStack(stack);
 }
 

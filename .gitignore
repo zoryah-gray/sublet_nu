@@ -44,6 +44,7 @@ packages/shared/dist/
 !.claude/docs/cost-baseline.md
 !.claude/docs/testing.md
 !.claude/docs/data-validation.md
+!.claude/docs/quality-verification.md
 .claude/plans/*
 !.claude/plans/PLAN.md
 

@@ -49,8 +49,10 @@ SELECT setseed(0.42);
 -- ─── Owners (~1 per 12 listings; also used as confirmed renters) ────────────
 SELECT greatest(:rows / 12, 50) AS owners \gset
 
-INSERT INTO users (cognito_sub, display_name, email, bio, is_public)
-SELECT gen_random_uuid(), 'seed-owner-' || n, 'seed-owner-' || n || '@seed.subletnu.invalid', '', n % 3 <> 0
+-- The seed domain matches no campus, so owners join Northwestern's directly: the listings are in Evanston.
+INSERT INTO users (cognito_sub, display_name, email, bio, is_public, campus_id)
+SELECT gen_random_uuid(), 'seed-owner-' || n, 'seed-owner-' || n || '@seed.subletnu.invalid', '', n % 3 <> 0,
+  (SELECT id FROM campuses WHERE email_domain = 'northwestern.edu')
 FROM generate_series(1, :owners) AS n;
 
 CREATE TEMP TABLE seed_owners ON COMMIT DROP AS

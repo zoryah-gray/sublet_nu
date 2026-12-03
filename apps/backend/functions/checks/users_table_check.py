@@ -10,7 +10,7 @@ QUERY = 'SELECT cognito_sub, email, display_name, full_name, created_at FROM use
 COLUMNS = ('cognito_sub', 'email', 'display_name', 'full_name', 'created_at')
 
 
-def lambda_handler(event, context):
+def lambda_handler(event: dict, context: object) -> dict:
     """Runs the fixed users query as app_user.
 
     Input: ignored. Output: {'rows': [...]}, one dict per row, created_at as ISO 8601.

@@ -7,6 +7,7 @@ import * as rds from 'aws-cdk-lib/aws-rds';
 import { Construct } from 'constructs';
 import { DeployEnvironment } from './auth-stack';
 import { DB_NAME } from './data-stack';
+import { functionLogGroup } from './function-log-group';
 import { MIGRATION_FUNCTIONS_RUNTIME, migrationFunctionCode } from './migration-function-code';
 
 export interface MigrationStackProps extends cdk.StackProps {
@@ -35,8 +36,8 @@ export class MigrationStack extends cdk.Stack {
     const migrationRunnerFn = new lambda.Function(this, 'MigrationRunnerFn', {
       runtime: MIGRATION_FUNCTIONS_RUNTIME,
       architecture: lambda.Architecture.X86_64,
-      handler: 'migration_runner.handler',
-      code: migrationFunctionCode('migration_runner.mjs', true),
+      handler: 'migration-runner.handler',
+      code: migrationFunctionCode('migration-runner.mjs', true),
       vpc,
       vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_ISOLATED },
       allowAllOutbound: false,
@@ -49,10 +50,7 @@ export class MigrationStack extends cdk.Stack {
         DB_NAME,
       },
       // Longer than the trigger Lambdas: this is the record of every schema change.
-      logGroup: new logs.LogGroup(this, 'MigrationRunnerFnLogs', {
-        retention: logs.RetentionDays.ONE_MONTH,
-        removalPolicy: cdk.RemovalPolicy.DESTROY,
-      }),
+      logGroup: functionLogGroup(this, 'MigrationRunnerFnLogs', logs.RetentionDays.ONE_MONTH),
     });
 
     // allowTo, not dbInstance.connections.allowFrom: keeps the rule in this stack (no Data cycle).

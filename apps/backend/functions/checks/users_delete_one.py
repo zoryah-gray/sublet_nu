@@ -9,7 +9,7 @@ import re
 
 import psycopg2
 
-from utils import get_db_connection
+from utils import connect_failure_kind, get_db_connection
 
 STATEMENT = 'DELETE FROM users WHERE email = %s'
 # ASCII allowlist, matched in full. Must stay identical to scripts/reset-test-user.sh,
@@ -23,21 +23,7 @@ class TooManyRows(Exception):
     """More than one row matched; raised inside the transaction so it rolls back."""
 
 
-def connect_failure_kind(error: psycopg2.OperationalError) -> str:
-    """Classifies a connection failure without logging its text.
-
-    Input: error from get_db_connection (no query has run, so it holds no row data).
-    Output: 'timeout', 'auth' or 'other'.
-    """
-    message = str(error).lower()
-    if 'timeout expired' in message:
-        return 'timeout'
-    if 'authentication' in message or 'password' in message:
-        return 'auth'
-    return 'other'
-
-
-def lambda_handler(event, context):
+def lambda_handler(event: dict, context: object) -> dict:
     """Deletes the users row for event['email'].
 
     Input: {'email': str}. Output: {'status': 'deleted' | 'not_found' | 'has_dependents' | 'invalid_email', 'deleted': int}.

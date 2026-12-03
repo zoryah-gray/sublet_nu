@@ -1,20 +1,19 @@
-import * as cdk from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { AuthStack } from '../lib/auth-stack';
 import { BackendStack } from '../lib/backend-stack';
 import { DataStack } from '../lib/data-stack';
 import { EMAIL_CONFLICT_LOG, MonitoringStack, PROVISIONING_DB_ERROR_LOG } from '../lib/monitoring-stack';
+import { TEST_ENV, testApp } from './cdk-test-app';
 
-const env = { account: '123456789012', region: 'us-east-2' };
 
-/** Synthesizes Backend, Auth and Monitoring. Bundling is skipped (no pip in tests). */
+/** Synthesizes Backend, Auth and Monitoring. */
 function synth(): { backend: Template; auth: Template; monitoring: Template } {
-  const app = new cdk.App({ context: { 'aws:cdk:bundling-stacks': [], alertEmail: 'alerts@example.invalid' } });
-  const backend = new BackendStack(app, 'Backend', { env });
-  const data = new DataStack(app, 'Data', { env });
-  const auth = new AuthStack(app, 'Auth', { env, environment: 'dev', vpc: data.vpc, dbInstance: data.dbInstance });
+  const app = testApp({ alertEmail: 'alerts@example.invalid' });
+  const backend = new BackendStack(app, 'Backend', { env: TEST_ENV });
+  const data = new DataStack(app, 'Data', { env: TEST_ENV });
+  const auth = new AuthStack(app, 'Auth', { env: TEST_ENV, environment: 'dev', vpc: data.vpc, dbInstance: data.dbInstance });
   const monitoring = new MonitoringStack(app, 'Monitoring', {
-    env,
+    env: TEST_ENV,
     alertsTopic: backend.billingAlertsTopic,
     dbInstance: data.dbInstance,
     provisionUserFn: auth.provisionUserFn,

@@ -1,16 +1,15 @@
-import * as cdk from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { AuthStack } from '../lib/auth-stack';
 import { DataStack } from '../lib/data-stack';
 import { UsersTableCheckStack } from '../lib/users-table-check-stack';
+import { TEST_ENV, testApp } from './cdk-test-app';
 
-const env = { account: '123456789012', region: 'us-east-2' };
 
-/** Synthesizes the Auth and UsersTableCheck stacks. Bundling is skipped (no pip in tests). */
+/** Synthesizes the Auth and UsersTableCheck stacks. */
 function synth(): { auth: Template; check: Template } {
-  const app = new cdk.App({ context: { 'aws:cdk:bundling-stacks': [] } });
-  const data = new DataStack(app, 'Data', { env });
-  const props = { env, environment: 'dev' as const, vpc: data.vpc, dbInstance: data.dbInstance };
+  const app = testApp();
+  const data = new DataStack(app, 'Data', { env: TEST_ENV });
+  const props = { env: TEST_ENV, environment: 'dev' as const, vpc: data.vpc, dbInstance: data.dbInstance };
   // Both stacks exist before the first synth: CDK forbids adding constructs afterwards.
   const authStack = new AuthStack(app, 'Auth', props);
   const checkStack = new UsersTableCheckStack(app, 'Check', props);

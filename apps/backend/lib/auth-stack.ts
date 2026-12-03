@@ -12,6 +12,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Construct } from 'constructs';
 import { DB_NAME } from './data-stack';
+import { functionLogGroup } from './function-log-group';
 
 export type DeployEnvironment = 'dev' | 'prod';
 
@@ -104,18 +105,12 @@ export class AuthStack extends cdk.Stack {
       environment: {
         ENVIRONMENT: environment,
       },
-      logGroup: new logs.LogGroup(this, 'AuthDomainFnLogs', {
-        retention: logs.RetentionDays.ONE_WEEK,
-        removalPolicy: cdk.RemovalPolicy.DESTROY,
-      }),
+      logGroup: functionLogGroup(this, 'AuthDomainFnLogs'),
     });
 
     // In the VPC because RDS is only reachable there. Outbound is limited to
     // the DB rule below; nothing else is needed (the IAM token is signed locally).
-    this.provisionUserLogGroup = new logs.LogGroup(this, 'ProvisionUserFnLogs', {
-      retention: logs.RetentionDays.ONE_WEEK,
-      removalPolicy: cdk.RemovalPolicy.DESTROY,
-    });
+    this.provisionUserLogGroup = functionLogGroup(this, 'ProvisionUserFnLogs');
 
     const provisionUserFn = new lambda.Function(this, 'ProvisionUserFn', {
       runtime: lambda.Runtime.PYTHON_3_12,

@@ -7,12 +7,12 @@ import * as path from 'path';
 
 export const MIGRATION_FUNCTIONS_RUNTIME = lambda.Runtime.NODEJS_24_X;
 
-const FUNCTION_DIR = path.join(__dirname, '../functions/migrations');
+const FUNCTION_DIR = path.join(__dirname, '../db/admin');
 const MIGRATIONS_DIR = path.join(__dirname, '../db/migrations');
 // Same public RDS CA bundle the Python layer uses for verify-full.
 const CA_BUNDLE = path.join(__dirname, '../functions/layer/python/rds-global-bundle.pem');
 
-const SHARED_FILES = ['package.json', 'package-lock.json', 'db_ssl.mjs'];
+const SHARED_FILES = ['package.json', 'package-lock.json', 'db-connection.mjs'];
 
 /** Migration files only (node-pg-migrate's own filter skips dotfiles too). */
 function migrationFiles(): string[] {
@@ -36,7 +36,7 @@ function contentHash(handlerFile: string, includeMigrations: boolean): string {
 }
 
 /**
- * Lambda code for a handler in functions/migrations: the handler, db_ssl.mjs,
+ * Lambda code for a handler in db/admin: the handler, db-connection.mjs,
  * the RDS CA bundle, production npm dependencies (npm ci from the committed
  * lockfile) and, for the runner, a copy of db/migrations.
  * Input: handler file name, whether to bundle migrations. Output: lambda.Code.

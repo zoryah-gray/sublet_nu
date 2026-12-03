@@ -39,7 +39,7 @@ export class BootstrapMigratorRoleStack extends cdk.Stack {
 
     const bootstrapFn = masterSqlFunction(this, {
       functionId: 'BootstrapMigratorRoleFn',
-      handlerFile: 'bootstrap_migrator_role.mjs',
+      handlerFile: 'bootstrap-migrator-role.mjs',
       vpc,
       dbInstance,
     });

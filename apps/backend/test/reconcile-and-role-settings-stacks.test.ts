@@ -1,16 +1,15 @@
-import * as cdk from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { DataStack } from '../lib/data-stack';
 import { ReconcileStack } from '../lib/reconcile-stack';
 import { RoleSettingsStack } from '../lib/role-settings-stack';
+import { TEST_ENV, testApp } from './cdk-test-app';
 
-const env = { account: '123456789012', region: 'us-east-2' };
 
-/** Synthesizes both stacks against one DataStack. Bundling is skipped (no pip in tests). */
+/** Synthesizes both stacks against one DataStack. */
 function synth(): { reconcile: Template; roleSettings: Template } {
-  const app = new cdk.App({ context: { 'aws:cdk:bundling-stacks': [] } });
-  const data = new DataStack(app, 'Data', { env });
-  const props = { env, vpc: data.vpc, dbInstance: data.dbInstance };
+  const app = testApp();
+  const data = new DataStack(app, 'Data', { env: TEST_ENV });
+  const props = { env: TEST_ENV, vpc: data.vpc, dbInstance: data.dbInstance };
   const reconcile = new ReconcileStack(app, 'Reconcile', props);
   const roleSettings = new RoleSettingsStack(app, 'RoleSettings', props);
   return { reconcile: Template.fromStack(reconcile), roleSettings: Template.fromStack(roleSettings) };
@@ -60,9 +59,9 @@ describe('RoleSettingsStack', () => {
     expect(JSON.stringify(all[0].Resource)).toMatch(/DatabaseSecret/);
   });
 
-  it('runs role_settings.handler with the master secret ARN and 7-day log retention', () => {
+  it('runs role-settings.handler with the master secret ARN and 7-day log retention', () => {
     roleSettings.hasResourceProperties('AWS::Lambda::Function', {
-      Handler: 'role_settings.handler',
+      Handler: 'role-settings.handler',
       Environment: { Variables: Match.objectLike({ DB_SECRET_ARN: Match.anyValue() }) },
     });
     roleSettings.hasResourceProperties('AWS::Logs::LogGroup', { RetentionInDays: 7 });

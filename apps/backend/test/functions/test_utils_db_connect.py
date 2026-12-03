@@ -2,6 +2,7 @@
 import importlib
 import json
 
+import psycopg2
 import pytest
 
 import utils
@@ -53,3 +54,17 @@ def test_failed_connection_logs_nothing_and_stays_cold(fresh_utils, monkeypatch:
     monkeypatch.setattr(fresh_utils.psycopg2, 'connect', lambda **kwargs: object())
     fresh_utils.get_db_connection()
     assert logged_events(capsys)[0]['cold'] is True
+
+
+@pytest.mark.parametrize('message, kind', [
+    ('connection to server at "db.internal" (10.0.3.7), port 5432 failed: timeout expired', 'timeout'),
+    ('connection to server at "db.internal" (10.0.3.7), port 5432 failed: FATAL:  PAM authentication failed for user "app_user"', 'auth'),
+    ('FATAL:  password authentication failed for user "migrator_role"', 'auth'),
+    ('SSL error: certificate verify failed', 'tls'),
+    ('could not translate host name "db.internal" to address', 'dns'),
+    ('connection to server at "db.internal" (10.0.3.7), port 5432 failed: Connection refused', 'refused'),
+    ('something new', 'other'),
+])
+def test_connect_failure_kind_classifies_without_returning_the_message(message: str, kind: str) -> None:
+    """Every libpq failure maps to one fixed word, and the word never contains the host."""
+    assert utils.connect_failure_kind(psycopg2.OperationalError(message)) == kind

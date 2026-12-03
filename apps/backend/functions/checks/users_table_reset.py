@@ -8,7 +8,7 @@ from utils import get_db_connection
 STATEMENT = 'TRUNCATE TABLE users CASCADE'
 
 
-def lambda_handler(event, context):
+def lambda_handler(event: dict, context: object) -> None:
     """Runs the fixed TRUNCATE in one transaction.
 
     Input: ignored, so a caller can't pick the table or the statement. Output: None.
