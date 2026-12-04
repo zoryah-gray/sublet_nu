@@ -72,6 +72,10 @@ sequenceDiagram
 |---|---|---|
 | 1: PreSignUp domain gate (pure) | `test/functions/test_pre_sign_up.py` | CI + `python -m pytest` (from `apps/backend`) |
 | 1: PostConfirmation against local Postgres | `test/functions/test_post_confirmation.py` | CI. Locally needs `DATABASE_URL` (docker `db`) |
+| 1: access-token guard, session resolution, GET /users/me | `test/functions/require-access-token.test.ts`, `test/db/resolve-session.db.test.ts`, `test/db/get-users-me.db.test.ts` | CI. DB tests need `DATABASE_URL` (docker `db`) |
+| 1: Pre Token Generation trigger | `test/functions/test_pre_token_generation.py` | CI + `python -m pytest` |
+| 1: API / monitoring stacks, log-string pin | `test/api-stack.test.ts`, `test/monitoring-stack.test.ts`, `test/log-strings.test.ts` | CI (jest) |
+| 2: deployed API: 401 at Gateway with zero Lambda invocations, ID token rejected in the Lambda | `scripts/api-smoke.sh` | Manual, after `cdk deploy SubletNU-Api-dev` |
 | 2: real sandbox Cognito + RDS (tokens, authorizer, IAM DB auth) | `test/integration/test_auth_sandbox.py` | Manual only: `SUBLETNU_SANDBOX=1` plus env listed in the file |
 | 3: E2E route guards | `apps/frontend/e2e/auth.spec.ts` | Manual: `npm run test:e2e -w apps/frontend` |
 
@@ -91,6 +95,8 @@ Prerequisites (one-time, per account):
 cd apps/backend
 npx cdk synth -c environment=dev -c alertEmail=you@example.com
 npx cdk deploy SubletNU-Data-dev SubletNU-Auth-dev -c environment=dev -c alertEmail=...
+# Then the API. Order matters: Auth first (the pool gains the Pre Token Generation trigger), then Api, then Monitoring (it reads Api's outputs).
+npx cdk deploy SubletNU-Api-dev SubletNU-Monitoring-dev -c environment=dev -c alertEmail=...
 ```
 
 After the first DB deploy, the Postgres roles and schema go in through Lambdas (RDS is unreachable from a laptop or CI). Order matters:

@@ -23,6 +23,9 @@ const UNIQUE_VIOLATION_SQLSTATE = '23505';
 const TRANSIENT_NETWORK_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EPIPE']);
 const TRANSIENT_NETWORK_MESSAGES = ['timeout exceeded when trying to connect', 'Connection terminated', 'Client has encountered a connection error'];
 
+// All this module needs from the pool, so tests can wrap it to record the SQL it runs.
+export type Queryable = Pick<Pool, 'query'>;
+
 /**
  * Finds or creates the caller's users row, and refuses a soft-deleted account.
  * Input: the shared pool, the verified claims. Output: users.id.
@@ -30,7 +33,7 @@ const TRANSIENT_NETWORK_MESSAGES = ['timeout exceeded when trying to connect', '
  * 503 (contention or connection trouble), 500 (anything else). Logs ids and error classes,
  * never the email, the name or the driver's message.
  */
-export async function resolveSession(pool: Pool, claims: AccessClaims): Promise<string> {
+export async function resolveSession(pool: Queryable, claims: AccessClaims): Promise<string> {
   const { sub } = claims;
   try {
     const found = await pool.query<{ id: string; is_deleted: boolean }>(
@@ -57,7 +60,7 @@ function requireActive(userId: string, isDeleted: boolean): string {
 }
 
 /** Runs ensure_user for a sub with no row yet. Input: pool, claims. Output: users.id; logs the heal. */
-async function provisionUser(pool: Pool, claims: AccessClaims): Promise<string> {
+async function provisionUser(pool: Queryable, claims: AccessClaims): Promise<string> {
   const created = await pool.query<{ id: string }>('SELECT ensure_user($1, $2, $3) AS id', [claims.sub, claims.email, claims.name]);
   console.log(`user-provisioned-by-api sub=${claims.sub}`);
   return created.rows[0].id;
@@ -68,7 +71,7 @@ async function provisionUser(pool: Pool, claims: AccessClaims): Promise<string> 
  * Input: pool, email. Output: "conflicting_sub=<sub> old_row_deleted=<bool>", "conflicting_sub=none",
  * or "conflicting_sub=unknown" when the lookup itself fails. Same shape as post_confirmation.py.
  */
-async function describeConflictOwner(pool: Pool, email: string): Promise<string> {
+async function describeConflictOwner(pool: Queryable, email: string): Promise<string> {
   try {
     const owner = await pool.query<{ cognito_sub: string; is_deleted: boolean }>(
       'SELECT cognito_sub::text, is_deleted FROM account_conflict_owner($1)',
@@ -87,7 +90,7 @@ async function describeConflictOwner(pool: Pool, email: string): Promise<string>
  * Turns anything thrown during resolution into the HttpError the caller sees, logging the cause.
  * Input: pool, claims, the thrown value. Output: the error to throw.
  */
-async function classify(pool: Pool, claims: AccessClaims, err: unknown): Promise<HttpError> {
+async function classify(pool: Queryable, claims: AccessClaims, err: unknown): Promise<HttpError> {
   if (err instanceof HttpError) {
     return err;
   }
@@ -103,7 +106,7 @@ async function classify(pool: Pool, claims: AccessClaims, err: unknown): Promise
 }
 
 /** The Postgres-error half of classify. Input: pool, claims, the DatabaseError. Output: the error to throw. */
-async function classifyDatabaseError(pool: Pool, claims: AccessClaims, err: DatabaseError): Promise<HttpError> {
+async function classifyDatabaseError(pool: Queryable, claims: AccessClaims, err: DatabaseError): Promise<HttpError> {
   const { sub } = claims;
   if (err.code === UNIQUE_VIOLATION_SQLSTATE && err.constraint === EMAIL_CONSTRAINT) {
     console.log(`Provisioning unique violation for sub=${sub}: ${EMAIL_CONFLICT_LOG} ${await describeConflictOwner(pool, claims.email)}`);
