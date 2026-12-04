@@ -15,7 +15,7 @@ Severity order. **Status** is `proposed` until its commit lands; this file is up
 2. Retry the handler's whole DB section **once** on connection loss. It is safe: the fast-path read, `ensure_user` (idempotent per sub) and the `deleted_at` read are all repeatable, and pg drops the broken client so the retry opens a fresh connection. One retry, so the loop is bounded. Implemented as `withConnectionRetry` in `functions/http/connection-retry.ts`. `HttpError` keeps the original error as `cause` so the wrapper can tell a connection-loss 503 from a contention 503 (contention is **not** retried here: the client gets `Retry-After`).
 3. Test: kill the pool's connection, then call the handler; it must return 200 every time over 20 runs.
 
-**Status:** proposed
+**Status:** applied in `9e7aa92`. `get-users-me.db.test.ts` kills the connection 20 times; all return 200. Without the wrapper the same test gets 503, so it fails against the unfixed code. While fixing this I found `instanceof Error` is false for Node `net` errors under Jest's VM, so `isConnectionLoss` is duck-typed.
 
 ## AR-2 · Medium · Nothing stops a future handler from skipping `requireAccessToken` or opening its own pool
 
@@ -28,7 +28,7 @@ Severity order. **Status** is `proposed` until its commit lands; this file is up
 
 It also asserts every Lambda in `ApiStack` is a handler the scan found, so a new function can't dodge the scan by living elsewhere.
 
-**Status:** proposed
+**Status:** applied in `f7ee552`. Checked by mutation: replacing `requireAccessToken(event)` in the handler fails the test. The test also requires `withConnectionRetry` (AR-1).
 
 ## AR-3 · Medium · No alarm on the Pre Token Generation trigger, which every sign-in and refresh depends on
 
@@ -36,7 +36,7 @@ It also asserts every Lambda in `ApiStack` is a handler the scan found, so a new
 
 **Proposed.** `PreTokenGenerationErrors` alarm in `MonitoringStack`: `Errors` Sum > 0 over 5 min, same alerts topic, `notBreaching` for missing data. `MonitoringStackProps` gains `preTokenGenerationFn`, and `AuthStack` exposes it.
 
-**Status:** proposed
+**Status:** applied in `7bbd17f`. The alarm count goes from 8 to 9; `monitoring-stack.test.ts` asserts it watches that function.
 
 ## AR-4 · Medium · The healing path resurrects a hard-deleted user while their Cognito account lives on
 
@@ -44,7 +44,7 @@ It also asserts every Lambda in `ApiStack` is a handler the scan found, so a new
 
 **Proposed.** Not code in this branch. The only code fix is a schema change (a tombstone of erased subs that `ensure_user` refuses), which belongs to its own migration branch if you want it. For now, document the rule where an erasure would be performed (`docs/onboarding/backend.md`): **delete or disable the Cognito user and revoke its refresh tokens before or with the row**, because the API heals any sub Cognito still vouches for. Flagged in the PLAN.md delta as a backlog item.
 
-**Status:** proposed
+**Status:** applied (documentation) in `83816f6`: `docs/onboarding/backend.md` § Security posture. The code-level tombstone is **not** done here; it's a backlog item.
 
 ## AR-5 · Low · `/users/me` returns PII with no `Cache-Control`
 
@@ -52,7 +52,7 @@ It also asserts every Lambda in `ApiStack` is a handler the scan found, so a new
 
 **Proposed.** `jsonResponse` sets `cache-control: no-store` on every API response, success or error. Test asserts the header.
 
-**Status:** proposed
+**Status:** applied in `982942b`.
 
 ---
 
