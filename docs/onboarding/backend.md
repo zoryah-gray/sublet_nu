@@ -143,7 +143,12 @@ After the first DB deploy, the Postgres roles and schema go in through Lambdas (
 | Token lifetimes | app client | access 1 h, ID 1 h, refresh 5 days |
 | Region pinned to `us-east-2` | `bin/backend.ts` | Regional secrets and the CDK bootstrap live there; `cdk.context.json` caches the AZ lookup (commit it) |
 | No local junk in Lambda zips | `auth-stack.ts` `PACKAGING_JUNK` | `__pycache__`, `*.pyc`, `.DS_Store` from local runs never ship |
+| API: JWT authorizer on the whole API, then `requireAccessToken` in every handler | `lib/api-stack.ts`, `functions/http/require-access-token.ts` | Gateway verifies signature/issuer/expiry/client before any Lambda runs; the handler rejects ID tokens, which Gateway can't tell from access tokens. `test/handler-conventions.test.ts` fails a handler that skips it |
+| API: the caller is the token, never a request field | `functions/http/resolve-session.ts` | `GET /users/me` reads by the `users.id` resolved from the token's `sub` (CLAUDE.md rule 4) |
+| API responses never cached, never carry driver text | `functions/http/http-error.ts` | `cache-control: no-store` on every response; bodies are a short code only |
 | CA bundle committed | `.gitignore` exception | `*.pem` would otherwise drop it from git; CI deploys from a clean checkout and `verify-full` would fail every DB connection |
+
+**Erasing a user (ADVERSARIAL_REVIEW.md AR-4).** The API recreates a `users` row for any valid token whose `sub` has none: that is how it heals a failed PostConfirmation. So a hard-deleted row comes back on the user's next request while their Cognito account still exists (access tokens last up to 1 h, refresh tokens 5 days). To erase someone, **first** disable or delete the Cognito user and revoke its refresh tokens (`AdminUserGlobalSignOut`), **then** delete the row. Soft-delete (`deleted_at`) needs none of this: the API answers 403 and never revives it.
 
 Known, accepted: `npm audit --omit=dev` still lists `aws-cdk-lib`'s bundled `minimatch`/`brace-expansion` (DoS in glob parsing). They run only at synth time on a developer/CI machine, never in a deployed Lambda or page, and there's no upstream fix yet.
 
