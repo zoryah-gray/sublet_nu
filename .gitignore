@@ -49,6 +49,7 @@ packages/shared/dist/
 !.claude/docs/data-validation.md
 !.claude/docs/quality-verification.md
 !.claude/docs/skills-registry.md
+!.claude/docs/react-state.md
 .claude/plans/*
 !.claude/plans/PLAN.md
 

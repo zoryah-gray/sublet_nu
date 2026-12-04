@@ -4,7 +4,11 @@
     "code-review@claude-plugins-official": true
   },
   "permissions": {
-    "ask": ["Bash(aws *)", "Bash(cdk *)", "Bash(sam *)"],
+    "ask": [
+      "Bash(aws *)",
+      "Bash(cdk *)",
+      "Bash(sam *)"
+    ],
     "deny": [
       "Bash(cdk deploy*)",
       "Bash(cdk destroy*)",
@@ -16,7 +20,10 @@
     "UserPromptSubmit": [
       {
         "hooks": [
-          { "type": "command", "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/remind.sh" }
+          {
+            "type": "command",
+            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/remind.sh"
+          }
         ]
       }
     ],
@@ -24,7 +31,21 @@
       {
         "matcher": "compact",
         "hooks": [
-          { "type": "command", "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/remind.sh" }
+          {
+            "type": "command",
+            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/remind.sh"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"${CLAUDE_PROJECT_DIR}/.claude/hooks/doc_skill_counterpart.py\""
+          }
         ]
       }
     ]

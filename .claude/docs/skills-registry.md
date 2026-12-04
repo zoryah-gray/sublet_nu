@@ -28,3 +28,21 @@ Not installed (declined or deferred): `aws-core` plugin and its `aws-mcp` server
 ## Update / uninstall
 - Plugins: update `claude plugin update <name>@claude-plugins-official --scope project` only after re-vetting the new version (clone, read `hooks/hooks.json`, `.mcp.json`, scripts, diff against the pins above), then update this table. Uninstall: `claude plugin uninstall <name>@claude-plugins-official --scope project`.
 - Copied AWS skills: integrity check `cd .claude/skills && shasum -a 256 -c aws-vendored.sha256`. Refresh: re-clone `aws/agent-toolkit-for-aws`, diff the two skill dirs against the copy, re-vet (scripts, hooks, credential/CLI references, cross-skill references), copy, regenerate `aws-vendored.sha256`, update the SHA above. Remove: delete the two dirs and `aws-vendored.sha256`.
+
+## Project-owned skills (converted from docs, 2026-12-03)
+Single source of truth is `.claude/skills/<name>/SKILL.md` (body identical to the old doc). The old `.claude/docs/*.md` file is a one-line pointer, kept so existing references in comments, ADRs and applied migrations stay valid. Edit the skill, never the pointer.
+
+| Skill | Old doc (pointer) |
+|---|---|
+| sql-conventions | sql.md |
+| migration-rules | migrations.md |
+| iac-review | iac-review.md |
+| subletnu-security-review (named to avoid the built-in `security-review`) | security-review.md |
+| data-validation | data-validation.md |
+| react-state-placement | react-state.md |
+| testing-strategy | testing.md |
+
+Kept as docs: `cost-guardrails.md`, `cost-baseline.md`, `quality-verification.md` (read before every PR), this registry.
+
+## Doc/skill counterpart hook
+`.claude/hooks/doc_skill_counterpart.py`, registered as PostToolUse on `Edit|Write` in `.claude/settings.json`. It warns Claude (via `additionalContext`, exit 0, never blocks) when: a pointer doc holds more than its one line; a project-owned skill's pointer is missing or its frontmatter name/description is wrong; or a vendored `aws-*` skill is edited. It does not fire when a file is changed by a Bash command or outside Claude Code (hooks reference). Tested with 10 synthetic cases plus one live edit.
