@@ -9,6 +9,7 @@
 // "this user may proceed": folding step 3 into step 2 lets a deleted user through with a 200.
 import { DatabaseError, type Pool } from 'pg';
 import { EMAIL_CONFLICT_LOG, PROVISIONING_DB_ERROR_LOG } from '../../lib/log-strings';
+import { isConnectionLoss } from './connection-retry';
 import { HttpError } from './http-error';
 import type { AccessClaims } from './require-access-token';
 
@@ -19,9 +20,6 @@ const NO_CAMPUS_SQLSTATE = 'SNU01';
 // deadlock, serialization failure, lock_timeout, statement_timeout: contention, so the caller retries.
 const TRANSIENT_SQLSTATES = new Set(['40P01', '40001', '55P03', '57014']);
 const UNIQUE_VIOLATION_SQLSTATE = '23505';
-// Not a DatabaseError: the driver or socket failed before Postgres answered.
-const TRANSIENT_NETWORK_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EPIPE']);
-const TRANSIENT_NETWORK_MESSAGES = ['timeout exceeded when trying to connect', 'Connection terminated', 'Client has encountered a connection error'];
 
 // All this module needs from the pool, so tests can wrap it to record the SQL it runs.
 export type Queryable = Pick<Pool, 'query'>;
@@ -30,7 +28,8 @@ export type Queryable = Pick<Pool, 'query'>;
  * Finds or creates the caller's users row, and refuses a soft-deleted account.
  * Input: the shared pool, the verified claims. Output: users.id.
  * Throws HttpError: 403 (deleted, or no campus for the email domain), 409 account_conflict,
- * 503 (contention or connection trouble), 500 (anything else). Logs ids and error classes,
+ * 503 (contention or connection loss; the cause is kept so withConnectionRetry can retry
+ * connection loss), 500 (anything else). Logs ids and error classes,
  * never the email, the name or the driver's message.
  */
 export async function resolveSession(pool: Queryable, claims: AccessClaims): Promise<string> {
@@ -98,11 +97,10 @@ async function classify(pool: Queryable, claims: AccessClaims, err: unknown): Pr
     return classifyDatabaseError(pool, claims, err);
   }
   const code = (err as { code?: unknown }).code;
-  const message = err instanceof Error ? err.message : '';
-  const transient = (typeof code === 'string' && TRANSIENT_NETWORK_CODES.has(code)) || TRANSIENT_NETWORK_MESSAGES.some((m) => message.includes(m));
+  const transient = isConnectionLoss(err);
   // Name and errno code only: a driver message can carry hosts and addresses.
   console.log(`Session resolution failed for sub=${claims.sub}: ${err instanceof Error ? err.name : typeof err} code=${typeof code === 'string' ? code : 'none'}${transient ? ' transient' : ''}`);
-  return new HttpError(transient ? 'service_unavailable' : 'internal_error');
+  return new HttpError(transient ? 'service_unavailable' : 'internal_error', err);
 }
 
 /** The Postgres-error half of classify. Input: pool, claims, the DatabaseError. Output: the error to throw. */
@@ -114,13 +112,14 @@ async function classifyDatabaseError(pool: Queryable, claims: AccessClaims, err:
   }
   if (err.code === UNIQUE_VIOLATION_SQLSTATE && err.constraint === DISPLAY_NAME_CONSTRAINT) {
     console.log(`${PROVISIONING_DB_ERROR_LOG} for sub=${sub}: UniqueViolation constraint=${err.constraint} transient`);
-    return new HttpError('service_unavailable');
+    return new HttpError('service_unavailable', err);
   }
   if (err.code === NO_CAMPUS_SQLSTATE) {
     console.log(`Provisioning refused for sub=${sub}: no campus for the email domain`);
     return new HttpError('forbidden');
   }
+  const transient = isConnectionLoss(err) || (err.code !== undefined && TRANSIENT_SQLSTATES.has(err.code));
   // SQLSTATE and constraint only: Postgres messages can embed the failing row.
-  console.log(`${PROVISIONING_DB_ERROR_LOG} for sub=${sub}: DatabaseError pgcode=${err.code}${err.constraint ? ` constraint=${err.constraint}` : ''}`);
-  return new HttpError(err.code !== undefined && TRANSIENT_SQLSTATES.has(err.code) ? 'service_unavailable' : 'internal_error');
+  console.log(`${PROVISIONING_DB_ERROR_LOG} for sub=${sub}: DatabaseError pgcode=${err.code}${err.constraint ? ` constraint=${err.constraint}` : ''}${transient ? ' transient' : ''}`);
+  return new HttpError(transient ? 'service_unavailable' : 'internal_error', err);
 }

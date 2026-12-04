@@ -18,9 +18,9 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
 export class HttpError extends Error {
   readonly code: ErrorCode;
 
-  /** Input: the error code, which fixes the HTTP status. */
-  constructor(code: ErrorCode) {
-    super(code);
+  /** Input: the error code, which fixes the HTTP status; the error that caused it, if any (never sent to the client). */
+  constructor(code: ErrorCode, cause?: unknown) {
+    super(code, { cause });
     this.code = code;
   }
 }

@@ -3,6 +3,7 @@
 import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyStructuredResultV2 } from 'aws-lambda';
 import type { Pool } from 'pg';
 import { getPool } from '../../db/pool';
+import { withConnectionRetry } from '../http/connection-retry';
 import { errorResponse, HttpError, jsonResponse } from '../http/http-error';
 import { requireAccessToken } from '../http/require-access-token';
 import { resolveSession } from '../http/resolve-session';
@@ -35,8 +36,8 @@ export async function handler(event: APIGatewayProxyEventV2WithJWTAuthorizer): P
   try {
     const claims = requireAccessToken(event);
     const pool = getPool();
-    const userId = await resolveSession(pool, claims);
-    return jsonResponse(200, await readOwnUser(pool, userId));
+    const user = await withConnectionRetry(async () => readOwnUser(pool, await resolveSession(pool, claims)));
+    return jsonResponse(200, user);
   } catch (err) {
     return errorResponse(err);
   }

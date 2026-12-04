@@ -114,6 +114,25 @@ describe('GET /users/me handler', () => {
     expect(everything).toContain(`conflicting_sub=${owner.sub}`);
   });
 
+  it('a pooled connection the server killed while idle still gives 200 (AR-1), 20 times in a row', async () => {
+    const claims = accessClaims();
+    const single = new Pool({ connectionString: testDatabaseUrl(), max: 1 });
+    single.on('error', () => undefined);
+    (getPool as jest.Mock).mockReturnValue(single);
+    try {
+      expect((await call(claims)).status).toBe(200);
+      for (let round = 0; round < 20; round += 1) {
+        // The pool's one idle connection is killed, as an RDS reboot or failover would.
+        const { rows } = await single.query<{ pid: number }>('SELECT pg_backend_pid() AS pid');
+        await pool.query('SELECT pg_terminate_backend($1)', [rows[0].pid]);
+        const { status } = await call(claims);
+        expect(status).toBe(200);
+      }
+    } finally {
+      await single.end();
+    }
+  }, 60_000);
+
   it('an unexpected failure is a 500 that names no detail', async () => {
     (getPool as jest.Mock).mockReturnValue({ query: () => Promise.reject(new TypeError('secret detail')) });
     const { status, raw } = await call(accessClaims());
