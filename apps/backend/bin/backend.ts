@@ -7,6 +7,7 @@ import { MigrationStack } from '../lib/migration-stack';
 import { BootstrapMigratorRoleStack } from '../lib/bootstrap-migrator-role-stack';
 import { UsersTableCheckStack } from '../lib/users-table-check-stack';
 import { TestUserResetStack } from '../lib/test-user-reset-stack';
+import { ApiStack } from '../lib/api-stack';
 import { MonitoringStack } from '../lib/monitoring-stack';
 import { ReconcileStack } from '../lib/reconcile-stack';
 import { RoleSettingsStack } from '../lib/role-settings-stack';
@@ -52,6 +53,14 @@ const auth = new AuthStack(app, `SubletNU-Auth-${environment}`, {
   dbInstance: data.dbInstance,
 });
 
+const api = new ApiStack(app, `SubletNU-Api-${environment}`, {
+  env,
+  vpc: data.vpc,
+  dbInstance: data.dbInstance,
+  userPool: auth.userPool,
+  userPoolClient: auth.userPoolClient,
+});
+
 new MonitoringStack(app, `SubletNU-Monitoring-${environment}`, {
   env,
   alertsTopic: backend.billingAlertsTopic,
@@ -60,6 +69,8 @@ new MonitoringStack(app, `SubletNU-Monitoring-${environment}`, {
   provisionUserLogGroup: auth.provisionUserLogGroup,
   userPool: auth.userPool,
   userPoolClient: auth.userPoolClient,
+  httpApi: api.httpApi,
+  usersLogGroup: api.usersLogGroup,
 });
 
 // Permanent and read-only; scripts/reconcile-users.sh invokes it (monthly in CI).

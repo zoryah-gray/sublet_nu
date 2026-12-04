@@ -1,0 +1,75 @@
+import { Match, Template } from 'aws-cdk-lib/assertions';
+import { ApiStack } from '../lib/api-stack';
+import { AuthStack } from '../lib/auth-stack';
+import { DataStack } from '../lib/data-stack';
+import { TEST_ENV, testApp } from './cdk-test-app';
+
+/** Synthesizes Data, Auth and Api; returns Auth and Api templates. */
+function synth(): { auth: Template; api: Template } {
+  const app = testApp();
+  const data = new DataStack(app, 'Data', { env: TEST_ENV });
+  const auth = new AuthStack(app, 'Auth', { env: TEST_ENV, environment: 'dev', vpc: data.vpc, dbInstance: data.dbInstance });
+  const api = new ApiStack(app, 'Api', { env: TEST_ENV, vpc: data.vpc, dbInstance: data.dbInstance, userPool: auth.userPool, userPoolClient: auth.userPoolClient });
+  return { auth: Template.fromStack(auth), api: Template.fromStack(api) };
+}
+
+describe('ApiStack', () => {
+  const { auth, api } = synth();
+
+  it('has one JWT authorizer, and every route uses it (set at the API level, not per route)', () => {
+    api.resourceCountIs('AWS::ApiGatewayV2::Authorizer', 1);
+    api.hasResourceProperties('AWS::ApiGatewayV2::Authorizer', {
+      AuthorizerType: 'JWT',
+      IdentitySource: ['$request.header.Authorization'],
+      JwtConfiguration: Match.objectLike({ Issuer: Match.anyValue(), Audience: Match.anyValue() }),
+    });
+    const routes = Object.values(api.findResources('AWS::ApiGatewayV2::Route'));
+    expect(routes.length).toBeGreaterThan(0);
+    for (const route of routes) {
+      expect(route.Properties.AuthorizationType).toBe('JWT');
+      expect(route.Properties.AuthorizerId).toBeDefined();
+    }
+  });
+
+  it('serves only GET /users/me', () => {
+    const keys = Object.values(api.findResources('AWS::ApiGatewayV2::Route')).map((r) => r.Properties.RouteKey);
+    expect(keys).toEqual(['GET /users/me']);
+  });
+
+  it('throttles the default stage', () => {
+    api.hasResourceProperties('AWS::ApiGatewayV2::Stage', {
+      StageName: '$default',
+      DefaultRouteSettings: { ThrottlingRateLimit: 20, ThrottlingBurstLimit: 40 },
+    });
+  });
+
+  it('reserves 10 concurrent executions for UsersFn (one DB connection each)', () => {
+    api.hasResourceProperties('AWS::Lambda::Function', { ReservedConcurrentExecutions: 10, Runtime: 'nodejs22.x' });
+  });
+
+  it('grants exactly one rds-db:connect statement, scoped to app_user on this instance', () => {
+    const statements = Object.values(api.findResources('AWS::IAM::Policy')).flatMap((p) => p.Properties.PolicyDocument.Statement);
+    expect(statements).toHaveLength(1);
+    expect(statements[0].Action).toBe('rds-db:connect');
+    expect(JSON.stringify(statements[0].Resource)).toMatch(/dbuser:.*\/app_user"/);
+  });
+
+  it('puts UsersFn in the isolated subnets with egress only to the database', () => {
+    api.resourceCountIs('AWS::EC2::SecurityGroupEgress', 1);
+    api.hasResourceProperties('AWS::EC2::SecurityGroupEgress', { IpProtocol: 'tcp', FromPort: 5432, ToPort: 5432 });
+    api.resourceCountIs('AWS::EC2::NatGateway', 0);
+  });
+
+  it('keeps a 7-day log group and no function URL', () => {
+    api.hasResourceProperties('AWS::Logs::LogGroup', { RetentionInDays: 7 });
+    api.resourceCountIs('AWS::Lambda::Url', 0);
+  });
+
+  it('runs Pre Token Generation V2_0 (access-token claims) on the Essentials plan, outside the VPC', () => {
+    auth.hasResourceProperties('AWS::Cognito::UserPool', {
+      UserPoolTier: 'ESSENTIALS',
+      LambdaConfig: Match.objectLike({ PreTokenGenerationConfig: Match.objectLike({ LambdaVersion: 'V2_0' }) }),
+    });
+    auth.hasResourceProperties('AWS::Lambda::Function', { Handler: 'pre_token_generation.lambda_handler', VpcConfig: Match.absent() });
+  });
+});

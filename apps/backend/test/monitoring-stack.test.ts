@@ -1,4 +1,5 @@
 import { Match, Template } from 'aws-cdk-lib/assertions';
+import { ApiStack } from '../lib/api-stack';
 import { AuthStack } from '../lib/auth-stack';
 import { BackendStack } from '../lib/backend-stack';
 import { DataStack } from '../lib/data-stack';
@@ -6,12 +7,13 @@ import { EMAIL_CONFLICT_LOG, MonitoringStack, PROVISIONING_DB_ERROR_LOG } from '
 import { TEST_ENV, testApp } from './cdk-test-app';
 
 
-/** Synthesizes Backend, Auth and Monitoring. */
+/** Synthesizes Backend, Auth, Api and Monitoring. */
 function synth(): { backend: Template; auth: Template; monitoring: Template } {
   const app = testApp({ alertEmail: 'alerts@example.invalid' });
   const backend = new BackendStack(app, 'Backend', { env: TEST_ENV });
   const data = new DataStack(app, 'Data', { env: TEST_ENV });
   const auth = new AuthStack(app, 'Auth', { env: TEST_ENV, environment: 'dev', vpc: data.vpc, dbInstance: data.dbInstance });
+  const api = new ApiStack(app, 'Api', { env: TEST_ENV, vpc: data.vpc, dbInstance: data.dbInstance, userPool: auth.userPool, userPoolClient: auth.userPoolClient });
   const monitoring = new MonitoringStack(app, 'Monitoring', {
     env: TEST_ENV,
     alertsTopic: backend.billingAlertsTopic,
@@ -20,6 +22,8 @@ function synth(): { backend: Template; auth: Template; monitoring: Template } {
     provisionUserLogGroup: auth.provisionUserLogGroup,
     userPool: auth.userPool,
     userPoolClient: auth.userPoolClient,
+    httpApi: api.httpApi,
+    usersLogGroup: api.usersLogGroup,
   });
   return { backend: Template.fromStack(backend), auth: Template.fromStack(auth), monitoring: Template.fromStack(monitoring) };
 }
@@ -28,8 +32,8 @@ describe('MonitoringStack', () => {
   const { backend, auth, monitoring } = synth();
   const alarms = Object.values(monitoring.findResources('AWS::CloudWatch::Alarm'));
 
-  it('has exactly 7 alarms, each notifying the alerts topic and treating missing data as OK', () => {
-    expect(alarms).toHaveLength(7);
+  it('has exactly 8 alarms, each notifying the alerts topic and treating missing data as OK', () => {
+    expect(alarms).toHaveLength(8);
     for (const alarm of alarms) {
       expect(alarm.Properties.AlarmActions).toEqual([{ 'Fn::ImportValue': expect.stringMatching(/BillingAlertsTopic/) }]);
       expect(alarm.Properties.TreatMissingData).toBe('notBreaching');
@@ -66,8 +70,26 @@ describe('MonitoringStack', () => {
     expect(throttles[0].Properties.Dimensions).toBeUndefined();
   });
 
+  it('alarms when over 1% of API requests are 5xx in 5 minutes, and not on an idle API', () => {
+    const [alarm] = alarms.filter((a) => a.Properties.Metrics?.some((m: { Expression?: string }) => m.Expression?.includes('100 *')));
+    expect(alarm.Properties.Threshold).toBe(1);
+    expect(alarm.Properties.ComparisonOperator).toBe('GreaterThanThreshold');
+    const expression = alarm.Properties.Metrics.find((m: { Expression?: string }) => m.Expression).Expression;
+    expect(expression).toBe('IF(requests > 0, 100 * errors / requests, 0)');
+    const metricNames = alarm.Properties.Metrics.flatMap((m: { MetricStat?: { Metric: { MetricName: string } } }) => m.MetricStat?.Metric.MetricName ?? []);
+    expect(metricNames.sort()).toEqual(['5xx', 'Count']);
+  });
+
+  it('counts the account-conflict string in the API log group too, feeding the same metric', () => {
+    monitoring.hasResourceProperties('AWS::Logs::MetricFilter', {
+      FilterPattern: `"${EMAIL_CONFLICT_LOG}"`,
+      LogGroupName: { 'Fn::ImportValue': Match.stringLikeRegexp('UsersFnLogs') },
+      MetricTransformations: [Match.objectLike({ MetricName: 'AccountEmailConflicts', MetricNamespace: 'SubletNU' })],
+    });
+  });
+
   it('filters ProvisionUserFn logs for the two provisioning strings, creating no new log groups', () => {
-    monitoring.resourceCountIs('AWS::Logs::MetricFilter', 2);
+    monitoring.resourceCountIs('AWS::Logs::MetricFilter', 3);
     for (const text of [PROVISIONING_DB_ERROR_LOG, EMAIL_CONFLICT_LOG]) {
       monitoring.hasResourceProperties('AWS::Logs::MetricFilter', {
         FilterPattern: `"${text}"`,
