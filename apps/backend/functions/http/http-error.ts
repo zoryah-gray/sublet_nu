@@ -25,13 +25,16 @@ export class HttpError extends Error {
   }
 }
 
-/** Builds a JSON response. Input: status, body object, extra headers. Output: API Gateway v2 result. */
+/**
+ * Builds a JSON response. Input: status, body object, extra headers. Output: API Gateway v2 result.
+ * no-store on every response: bodies can carry PII and must never be kept by a cache (ADVERSARIAL_REVIEW.md AR-5).
+ */
 export function jsonResponse(
   statusCode: number,
   body: unknown,
   headers: Record<string, string> = {},
 ): APIGatewayProxyStructuredResultV2 {
-  return { statusCode, headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) };
+  return { statusCode, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers }, body: JSON.stringify(body) };
 }
 
 /**

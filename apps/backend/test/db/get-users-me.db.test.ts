@@ -24,10 +24,10 @@ function accessClaims(overrides: Record<string, string> = {}): Record<string, st
   return { sub: randomUUID(), token_use: 'access', email: `h.${uniqueBase()}@${DOMAIN}`, name: 'Ada Gray', ...overrides };
 }
 
-/** Calls the handler. Output: status and parsed body (the body is never an empty string). */
-async function call(claims: Record<string, string>): Promise<{ status: number; body: Record<string, string>; raw: string }> {
-  const result = (await handler(eventWith(claims))) as { statusCode: number; body: string };
-  return { status: result.statusCode, body: JSON.parse(result.body), raw: result.body };
+/** Calls the handler. Output: status, parsed body (never an empty string), raw body and headers. */
+async function call(claims: Record<string, string>): Promise<{ status: number; body: Record<string, string>; raw: string; headers: Record<string, string> }> {
+  const result = (await handler(eventWith(claims))) as { statusCode: number; body: string; headers: Record<string, string> };
+  return { status: result.statusCode, body: JSON.parse(result.body), raw: result.body, headers: result.headers };
 }
 
 beforeAll(async () => {
@@ -71,6 +71,11 @@ describe('GET /users/me handler', () => {
     expect(a.body.id).not.toBe(b.body.id);
     expect(b.body.email).toBe(second.email);
     expect((await call(first)).body.id).toBe(a.body.id);
+  });
+
+  it('marks every response no-store, success and error alike (AR-5)', async () => {
+    expect((await call(accessClaims())).headers['cache-control']).toBe('no-store');
+    expect((await call({ ...accessClaims(), token_use: 'id' })).headers['cache-control']).toBe('no-store');
   });
 
   it('rejects an ID token with 401 before touching the database', async () => {
