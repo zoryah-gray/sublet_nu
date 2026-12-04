@@ -49,7 +49,7 @@ A Nextjs web application for a short-term housing marketplace for Northwestern U
 | `apps/frontend/app/lib/definitions.ts`  | Holds all type defintions, interfaces, and shared data shapes. `Sublet`/`Quarter`/`SubletDisplayStatus` are canonically defined in `packages/shared` and re-exported here for existing imports                                                                                                                          |
 | `apps/frontend/app/lib/utils.ts`        | Utility functions used by multiple components and routes                                                                                                                                                                                                                                                                   |
 | `apps/backend/`                         | AWS CDK infrastructure stack                                                                                                                                                                                                                                                                                                |
-| `packages/shared/`                      | Domain types shared between `apps/frontend` and `apps/backend` (DB-schema-relevant enums/types — see `.claude/docs/sql.md`)                                                                                                                                                                                              |
+| `packages/shared/`                      | Domain types shared between `apps/frontend` and `apps/backend` (DB-schema-relevant enums/types — see the `sql-conventions` skill)                                                                                                                                                                                              |
 | `references_mockups/`                   | files with the suffix _\_references are design inspiration reference photos and files with suffix _\_mockups are directly designed implementation and supercede any major design designs from \*\_references. For example, if given a dashboard_reference and dashboard_mockup, dashboard_mockup should be followed first. |
 
 ## Production Constraints
@@ -58,10 +58,10 @@ A Nextjs web application for a short-term housing marketplace for Northwestern U
 names, university emails, home addresses, and private messages. It runs on a personal
 AWS account with a target budget under $30/month.
 
-Detailed rules: see `.claude/docs/cost-guardrails.md`, `.claude/docs/security-review.md`,
-`.claude/docs/iac-review.md`, `.claude/docs/migrations.md`, `.claude/docs/sql.md`,
-`.claude/docs/data-validation.md` (which layer — form, server, DB — enforces each rule),
-`.claude/docs/quality-verification.md` (code-quality audit run over the branch before the explain-back gate and the PR)
+Always-read docs: `.claude/docs/cost-guardrails.md`, `.claude/docs/cost-baseline.md`,
+`.claude/docs/quality-verification.md` (code-quality audit run over the branch before the explain-back gate and the PR — read it before every pull request).
+
+Task-triggered rules are skills in `.claude/skills/` (load by description; the matching `.claude/docs/*.md` file is only a pointer): `subletnu-security-review`, `iac-review`, `migration-rules`, `sql-conventions`, `data-validation` (which layer — form, server, DB — enforces each rule), `react-state-placement`, `testing-strategy`.
 
 ### Non-negotiable
 
@@ -89,7 +89,7 @@ Detailed rules: see `.claude/docs/cost-guardrails.md`, `.claude/docs/security-re
    the file open before the branch merges. If I cannot, we revert the change and
    re-derive it together rather than keeping it.
 
-4. **Write Test Cases**: Tests must pass before continuing. At minimum, every PR that changes behavior must test: the happy path, one validation failure, one authorization failure, and — for any state transition — the illegal transition. See `.claude/docs/testing.md` for component/browser testing strategy.
+4. **Write Test Cases**: Tests must pass before continuing. At minimum, every PR that changes behavior must test: the happy path, one validation failure, one authorization failure, and — for any state transition — the illegal transition. See the `testing-strategy` skill for component/browser testing strategy.
 
 ## Prompt & Instruction Handling
 
@@ -101,7 +101,7 @@ Use progressive disclosure, instead of including all instructions, create a brie
 
 - Quarters not Seasons
 - Use ' not &apos;
-- setState placement — see `.claude/docs/react-state.md`
+- setState placement — see the `react-state-placement` skill
 
 ## IMPORTANT! MUST DOs
 
@@ -128,6 +128,18 @@ const someVariable: {
     address:           sublet.address,
 };
 ```
+
+## Skills, Reviewers & Doc Upkeep
+
+- Before any code change: re-read this file and the .claude/docs/ files relevant to the task.
+- Installed reviewers are listed in .claude/docs/skills-registry.md. They review; they do not generate.
+  - Plan Mode: aws-well-architected-review and aws-security for CDK, Lambda, IAM review.
+  - While coding: security-guidance stays on; fix its warnings before moving on.
+  - Before every PR: run code-review and a security-guidance diff pass; list findings in the PR.
+- Any plugin, skill, hook or MCP server that would touch AWS credentials: flag it and ask first.
+- Never deploy from a plugin. Deploys are manual and follow cost-guardrails.md.
+- After any code change, update the affected .claude/docs file or skill in the same branch.
+- EXPLAIN_BACK.md still comes before tests; reviewers do not replace it.
 
 ## Project Plan
 

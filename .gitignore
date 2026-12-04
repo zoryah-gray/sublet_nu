@@ -34,6 +34,9 @@ packages/shared/dist/
 # plans/PLAN.md; everything else (settings.local.json, ad-hoc session notes) stays local
 .claude/*
 !.claude/docs/
+!.claude/settings.json
+!.claude/hooks/
+!.claude/skills/
 !.claude/plans/
 .claude/docs/*
 !.claude/docs/cost-guardrails.md
@@ -45,6 +48,8 @@ packages/shared/dist/
 !.claude/docs/testing.md
 !.claude/docs/data-validation.md
 !.claude/docs/quality-verification.md
+!.claude/docs/skills-registry.md
+!.claude/docs/react-state.md
 .claude/plans/*
 !.claude/plans/PLAN.md
 

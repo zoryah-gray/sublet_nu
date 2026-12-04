@@ -145,3 +145,7 @@ npm run test --workspace=apps/frontend        # Run test suite
 - Public profile pages
 - Settings page
 - Real-time notifications
+
+## Claude Code tooling (note to self)
+
+The AWS skills `aws-security` and `aws-well-architected-review` were **copied** from `aws/agent-toolkit-for-aws` @ `e70c297d` into `.claude/skills/`. They are **not** installed through the `aws-core` plugin; the plugin/MCP route was deliberately deferred and should be revisited. Details and refresh steps: `.claude/docs/skills-registry.md`.
