@@ -1,0 +1,91 @@
+# ADVERSARIAL_REVIEW — feature/api-auth-session-api-gateway (Task 9)
+
+Every finding is written here **before** any code changes for it. Each applied fix is its own commit, and the commit message names the finding (`AR-n`), so "found X / proposed Y" and "applied Y" can be reverted separately.
+
+Severity order. **Status** is `proposed` until its commit lands; this file is updated with the commit hash once applied.
+
+---
+
+## AR-1 · High · A dropped pooled connection turns the next request into a 500 (or 503)
+
+**Found.** A container's pooled connection can die while the container is idle or frozen: RDS reboot, maintenance or failover, an admin `pg_terminate_backend`, or the server's TCP keepalive giving up on a frozen Lambda. The next request reuses it. Reproduced locally (`pg_terminate_backend` on the pool's idle connection, then `resolveSession`): about 1 in 12 runs got `DatabaseError 57P01 admin_shutdown`. `classifyDatabaseError` maps `57P01` to **500 `internal_error`**. When the socket is simply dead, pg throws "Connection terminated unexpectedly", which maps to a 503: better, but still a user-visible error for something one retry fixes. After an RDS reboot, every warm container fails its next request this way, and the 5xx alarm fires.
+
+**Proposed.**
+1. Classify connection loss as transient: SQLSTATE class `08` (connection exception), `57P01`/`57P02`/`57P03` (shutdown / crash / cannot connect now), plus the existing network errno codes and messages. Never 500.
+2. Retry the handler's whole DB section **once** on connection loss. It is safe: the fast-path read, `ensure_user` (idempotent per sub) and the `deleted_at` read are all repeatable, and pg drops the broken client so the retry opens a fresh connection. One retry, so the loop is bounded. Implemented as `withConnectionRetry` in `functions/http/connection-retry.ts`. `HttpError` keeps the original error as `cause` so the wrapper can tell a connection-loss 503 from a contention 503 (contention is **not** retried here: the client gets `Retry-After`).
+3. Test: kill the pool's connection, then call the handler; it must return 200 every time over 20 runs.
+
+**Status:** proposed
+
+## AR-2 · Medium · Nothing stops a future handler from skipping `requireAccessToken` or opening its own pool
+
+**Found.** Today the only handler does both correctly, but the guarantee is a convention. A missed `requireAccessToken` is a silent bypass: Gateway still accepts a same-pool **ID** token, and the handler would skip the `deleted_at` check. A handler that writes `new Pool()` silently breaks the `max: 1 × reserved concurrency` budget in `db/pool.ts`.
+
+**Proposed.** A structural test (`test/handler-conventions.test.ts`) that scans every TypeScript handler under `functions/` (files exporting `handler`, excluding `functions/http/`) and fails unless:
+- the handler's first call inside its `try` is `requireAccessToken(event)`;
+- it gets the pool only through `getPool()`;
+- no file outside `db/pool.ts` constructs `new Pool(`.
+
+It also asserts every Lambda in `ApiStack` is a handler the scan found, so a new function can't dodge the scan by living elsewhere.
+
+**Status:** proposed
+
+## AR-3 · Medium · No alarm on the Pre Token Generation trigger, which every sign-in and refresh depends on
+
+**Found.** If `PreTokenGenerationFn` throws, times out (Cognito's 5 s cap) or is throttled, Cognito fails the sign-in **and** the token refresh. That locks every user out once their access token expires. No existing alarm watches it: `ProvisionUserErrors` is PostConfirmation only, and `LambdaThrottles` covers throttling but not errors.
+
+**Proposed.** `PreTokenGenerationErrors` alarm in `MonitoringStack`: `Errors` Sum > 0 over 5 min, same alerts topic, `notBreaching` for missing data. `MonitoringStackProps` gains `preTokenGenerationFn`, and `AuthStack` exposes it.
+
+**Status:** proposed
+
+## AR-4 · Medium · The healing path resurrects a hard-deleted user while their Cognito account lives on
+
+**Found.** `resolveSession` creates a users row for any valid token whose sub has none: that is its job, healing a failed PostConfirmation. Suppose a row is ever **hard**-deleted, e.g. an erasure request or the dev tool `functions/checks/users_delete_one.py`, while the Cognito user still exists. Then the user's next API call silently recreates it: access tokens are valid up to 1 h, and the refresh token for 5 days. Soft-delete is safe (`deleted_at` → 403); hard-delete is not.
+
+**Proposed.** Not code in this branch. The only code fix is a schema change (a tombstone of erased subs that `ensure_user` refuses), which belongs to its own migration branch if you want it. For now, document the rule where an erasure would be performed (`docs/onboarding/backend.md`): **delete or disable the Cognito user and revoke its refresh tokens before or with the row**, because the API heals any sub Cognito still vouches for. Flagged in the PLAN.md delta as a backlog item.
+
+**Status:** proposed
+
+## AR-5 · Low · `/users/me` returns PII with no `Cache-Control`
+
+**Found.** The response carries email and name. HTTP API doesn't cache, but nothing tells a caching layer in front of or behind it (Next's data cache on the Vercel side, a future CDN) that it mustn't keep or share the response.
+
+**Proposed.** `jsonResponse` sets `cache-control: no-store` on every API response, success or error. Test asserts the header.
+
+**Status:** proposed
+
+---
+
+## Checked, not fixed (and why)
+
+### AR-6 · Timing side channel: conflict path vs. normal provisioning
+The 409 path runs one extra query (`account_conflict_owner`), so it is measurably slower than a fresh provision. **Not exploitable for enumeration:** the email being tested is the caller's **own verified** email from a Cognito-signed token, not request input. To probe address X, an attacker must already hold a token whose verified email is X, and the 409 body tells them the same thing directly, which is ADR 10's accepted disclosure. Not fixed.
+
+### AR-7 · Stale JWT used after `deleted_at` is set elsewhere
+Checked: every request re-reads `deleted_at` (fast path), and `readOwnUser` re-filters `deleted_at IS NULL`, so a delete landing between the two still yields 403. Tests: `resolve-session.db.test.ts` (fast path and forced healing path) and `get-users-me.db.test.ts`. A token issued before deletion buys nothing. Not fixed: nothing to fix.
+
+### AR-8 · The web client may write the `email` attribute
+CDK's default lets the client write every writable attribute. Restricting `writeAttributes` was considered and **rejected**: Cognito requires attributes mapped from an IdP to be writable by the app client, or federated sign-ins fail to update them. It's mitigated twice already: tokens from the Hosted UI carry `openid profile email` scopes, not `aws.cognito.signin.user.admin`, so they can't call `UpdateUserAttributes`; and a changed email becomes unverified, which the Pre Token trigger now refuses to put in a token.
+
+### AR-9 · Gateway throttle vs. cold starts (deploy-time measurement)
+If all 10 environments are cold at once (init + TLS + IAM token, about 0.5–1 s each), a burst could reach Lambda's reserved limit before Gateway's 20 rps. That shows up as 5xx, not 429. It can only be measured against a deployed API. **Not fixed here:** after the dev deploy, run sustained load slightly above 20 rps and confirm the 429s come from Gateway. If Lambda throttles first, lower the stage limits.
+
+### AR-10 · Contention 503s count toward `ApiServerErrorRate`
+Intended. A sustained rate of lock or statement timeouts above 1% is real degradation worth an email. Not changed.
+
+### AR-11 · Pool `idleTimeoutMillis` (30 s) and Lambda freeze
+Timers fire on thaw, so a request after a gap of 30 s or more usually reconnects (≈ 100–300 ms of TLS + IAM token). That is churn, not incorrectness, and it shrinks the stale-socket window AR-1 covers. Kept as is; revisit if p95 latency matters.
+
+## Verified from this branch's calling code (known-fixed elsewhere)
+
+- **Same-new-sub double insert** (fixed by `1796101774486`): `resolve-session.db.test.ts` runs two concurrent first requests for one sub, and `session-pressure.db.test.ts` sends 30 new subs, each hit by several containers at once. Every case lands on exactly one row, with no false 409. Holds.
+- **IAM scope:** `cdk diff` (12/04/26, dev) shows `UsersFn`'s only custom statement is `rds-db:connect` on `dbuser:<instance>/app_user`, plus the same two managed policies as `ProvisionUserFn`. Its invoke permission is scoped to `…/*/*/users/me`. `PreTokenGenerationFn` has only basic execution. Holds.
+- **Every DB-touching Lambda uses `getPool()`:** only `get-users-me.ts` calls it; `resolveSession` receives the pool as an argument. AR-2's test enforces this from now on.
+
+## Pressure test (local, `test/db/session-pressure.db.test.ts`)
+
+10 simulated containers (= `USERS_FN_RESERVED_CONCURRENCY`), each one connection with app_user's `statement_timeout=5s` / `lock_timeout=2s`, running in parallel:
+- **Mixed load:** 300 requests (40% existing, 30% racing first logins, 20% email conflicts, 10% soft-deleted). Peak **10** connections (never more than the reservation), ~2.7 s, every request a defined outcome, **no 500s**.
+- **Lock contention:** all 10 containers insert an email another transaction holds. All get **503** in under 4 s (`lock_timeout` 2 s, in parallel), with no hangs.
+- **Repeated 20×**, along with `resolve-session.db.test.ts`: 20/20 passed.
+- **Not covered:** Gateway throttling and Lambda's own reserved-concurrency limit need a deployed API (AR-9).
