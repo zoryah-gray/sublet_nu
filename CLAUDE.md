@@ -129,6 +129,18 @@ const someVariable: {
 };
 ```
 
+## Skills, Reviewers & Doc Upkeep
+
+- Before any code change: re-read this file and the .claude/docs/ files relevant to the task.
+- Installed reviewers are listed in .claude/docs/skills-registry.md. They review; they do not generate.
+  - Plan Mode: aws-core / aws-serverless for CDK, Lambda, IAM; react-best-practices for frontend.
+  - While coding: security-guidance stays on; fix its warnings before moving on.
+  - Before every PR: run code-review and a security-guidance diff pass; list findings in the PR.
+- Any plugin, skill, hook or MCP server that would touch AWS credentials: flag it and ask first.
+- Never deploy from a plugin. Deploys are manual and follow cost-guardrails.md.
+- After any code change, update the affected .claude/docs file or skill in the same branch.
+- EXPLAIN_BACK.md still comes before tests; reviewers do not replace it.
+
 ## Project Plan
 
 Continue from .claude/plans/PLAN.md
