@@ -20,6 +20,7 @@ function synth(): { backend: Template; auth: Template; monitoring: Template } {
     dbInstance: data.dbInstance,
     provisionUserFn: auth.provisionUserFn,
     provisionUserLogGroup: auth.provisionUserLogGroup,
+    preTokenGenerationFn: auth.preTokenGenerationFn,
     userPool: auth.userPool,
     userPoolClient: auth.userPoolClient,
     httpApi: api.httpApi,
@@ -32,8 +33,8 @@ describe('MonitoringStack', () => {
   const { backend, auth, monitoring } = synth();
   const alarms = Object.values(monitoring.findResources('AWS::CloudWatch::Alarm'));
 
-  it('has exactly 8 alarms, each notifying the alerts topic and treating missing data as OK', () => {
-    expect(alarms).toHaveLength(8);
+  it('has exactly 9 alarms, each notifying the alerts topic and treating missing data as OK', () => {
+    expect(alarms).toHaveLength(9);
     for (const alarm of alarms) {
       expect(alarm.Properties.AlarmActions).toEqual([{ 'Fn::ImportValue': expect.stringMatching(/BillingAlertsTopic/) }]);
       expect(alarm.Properties.TreatMissingData).toBe('notBreaching');
@@ -55,6 +56,14 @@ describe('MonitoringStack', () => {
       Threshold: threshold,
       ComparisonOperator: operator,
     });
+  });
+
+  it('alarms on any Pre Token Generation error, on that function only (AR-3)', () => {
+    const errorAlarms = alarms.filter((a) => a.Properties.MetricName === 'Errors');
+    expect(errorAlarms).toHaveLength(2);
+    const dimensions = JSON.stringify(errorAlarms.map((a) => a.Properties.Dimensions));
+    expect(dimensions).toMatch(/PreTokenGenerationFn/);
+    expect(dimensions).toMatch(/ProvisionUserFn/);
   });
 
   it('watches Google federation throttles on this pool and client', () => {
