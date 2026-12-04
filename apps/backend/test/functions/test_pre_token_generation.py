@@ -17,33 +17,42 @@ def added_claims(event: dict) -> dict:
 
 @pytest.mark.parametrize('source', ['TokenGeneration_HostedAuth', 'TokenGeneration_RefreshTokens'])
 def test_adds_email_and_name_on_sign_in_and_refresh(source: str) -> None:
-    event = token_event({'email': 'ag2021@u.northwestern.edu', 'name': 'Ada Gray'}, source)
+    event = token_event({'email': 'ag2021@u.northwestern.edu', 'email_verified': 'true', 'name': 'Ada Gray'}, source)
     assert added_claims(trigger.lambda_handler(event, None)) == {'email': 'ag2021@u.northwestern.edu', 'name': 'Ada Gray'}
 
 
 def test_name_falls_back_to_given_and_family_name() -> None:
-    event = token_event({'email': 'ag@u.northwestern.edu', 'given_name': 'Ada', 'family_name': 'Gray'})
+    event = token_event({'email': 'ag@u.northwestern.edu', 'email_verified': 'true', 'given_name': 'Ada', 'family_name': 'Gray'})
     assert added_claims(trigger.lambda_handler(event, None))['name'] == 'Ada Gray'
 
 
 def test_no_name_adds_only_email() -> None:
-    assert added_claims(trigger.lambda_handler(token_event({'email': 'ag@u.northwestern.edu'}), None)) == {'email': 'ag@u.northwestern.edu'}
+    assert added_claims(trigger.lambda_handler(token_event({'email': 'ag@u.northwestern.edu', 'email_verified': 'true'}), None)) == {'email': 'ag@u.northwestern.edu'}
 
 
-@pytest.mark.parametrize('attributes', [{}, {'email': ''}, {'email': '   ', 'name': 'Ada Gray'}])
+@pytest.mark.parametrize('attributes', [{}, {'email': ''}, {'email': '   ', 'email_verified': 'true', 'name': 'Ada Gray'}])
 def test_missing_or_blank_email_is_never_added(attributes: dict[str, str]) -> None:
     claims = trigger.lambda_handler(token_event(attributes), None)['response'].get('claimsAndScopeOverrideDetails', {})
     assert 'email' not in claims.get('accessTokenGeneration', {}).get('claimsToAddOrOverride', {})
 
 
+@pytest.mark.parametrize('verified', ['false', '', None])
+def test_unverified_email_is_never_added(verified: str | None) -> None:
+    attributes = {'email': 'ag@u.northwestern.edu', 'name': 'Ada Gray'}
+    if verified is not None:
+        attributes['email_verified'] = verified
+    claims = added_claims(trigger.lambda_handler(token_event(attributes), None))
+    assert claims == {'name': 'Ada Gray'}
+
+
 def test_does_not_touch_the_id_token() -> None:
-    response = trigger.lambda_handler(token_event({'email': 'ag@u.northwestern.edu', 'name': 'Ada Gray'}), None)['response']
+    response = trigger.lambda_handler(token_event({'email': 'ag@u.northwestern.edu', 'email_verified': 'true', 'name': 'Ada Gray'}), None)['response']
     assert 'idTokenGeneration' not in response['claimsAndScopeOverrideDetails']
 
 
 def test_name_is_capped() -> None:
     long_name = 'x' * 500
-    assert len(added_claims(trigger.lambda_handler(token_event({'email': 'a@u.northwestern.edu', 'name': long_name}), None))['name']) == trigger.MAX_NAME_LENGTH
+    assert len(added_claims(trigger.lambda_handler(token_event({'email': 'a@u.northwestern.edu', 'email_verified': 'true', 'name': long_name}), None))['name']) == trigger.MAX_NAME_LENGTH
 
 
 @pytest.mark.parametrize('attributes', [

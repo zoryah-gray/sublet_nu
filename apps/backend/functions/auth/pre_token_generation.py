@@ -29,13 +29,16 @@ def lambda_handler(event: dict, context: object) -> dict:
     """Adds `email` and `name` to the access token's claims.
 
     Input: Cognito trigger event, Lambda context. Output: the same event with
-    response.claimsAndScopeOverrideDetails set. A missing email adds nothing (never an empty
-    or invented one), so the API rejects the token instead of provisioning a blank row.
+    response.claimsAndScopeOverrideDetails set. A missing or unverified email adds nothing (never
+    an empty or invented one), so the API rejects the token instead of provisioning a row from an
+    address nobody proved they own. pre_sign_up.py checks email_verified at sign-up only;
+    federated attributes re-sync from Google on later sign-ins, so it is checked here too.
+    The domain rule is not repeated: ensure_user() refuses a domain with no campus.
     """
     attributes = event['request'].get('userAttributes', {})
     claims: dict[str, str] = {}
     email = attributes.get('email', '').strip()
-    if email:
+    if email and attributes.get('email_verified') == 'true':
         claims['email'] = email
     name = derive_full_name(attributes)
     if name:
