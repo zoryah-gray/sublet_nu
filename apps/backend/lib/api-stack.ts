@@ -25,7 +25,7 @@ export interface ApiStackProps extends cdk.StackProps {
 // Each execution environment holds one DB connection (db/pool.ts, max: 1), so this is the
 // most connections UsersFn can hold. Budget: lib/monitoring-stack.ts DB_CONNECTIONS_ALARM (60).
 // Running total of reserved concurrency across VPC Lambdas: UsersFn 10. Add new ones here.
-const USERS_FN_RESERVED_CONCURRENCY = 10;
+export const USERS_FN_RESERVED_CONCURRENCY = 10;
 // Gateway turns excess traffic into 429s before it reaches Lambda (a throttled Lambda
 // surfaces as a 5xx). 10 warm environments at ~50 ms a request serve ~200 req/s, so these
 // sit well under that to leave room for cold starts (VPC + IAM token).
