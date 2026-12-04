@@ -19,7 +19,8 @@ failures=0
 # Prints the HTTP status of GET /users/me. Input: an optional bearer token ('' sends none).
 status_of() {
   if [ -n "$1" ]; then
-    curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $1" "$API_URL/users/me"
+    # The header goes in on stdin (-H @-, curl 7.55+): a -H argument would show the token in `ps`.
+    printf 'Authorization: Bearer %s\n' "$1" | curl -s -o /dev/null -w '%{http_code}' -H @- "$API_URL/users/me"
   else
     curl -s -o /dev/null -w '%{http_code}' "$API_URL/users/me"
   fi
