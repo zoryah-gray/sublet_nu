@@ -15,6 +15,7 @@ export interface MonitoringStackProps extends cdk.StackProps {
   dbInstance: rds.DatabaseInstance;
   provisionUserFn: lambda.IFunction;
   provisionUserLogGroup: logs.ILogGroup;
+  preTokenGenerationFn: lambda.IFunction;
   userPool: cognito.IUserPool;
   userPoolClient: cognito.IUserPoolClient;
   httpApi: apigwv2.IHttpApi;
@@ -40,7 +41,7 @@ export { PROVISIONING_DB_ERROR_LOG, EMAIL_CONFLICT_LOG } from './log-strings';
 export class MonitoringStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props: MonitoringStackProps) {
     super(scope, id, props);
-    const { alertsTopic, dbInstance, provisionUserFn, provisionUserLogGroup, userPool, userPoolClient, httpApi, usersLogGroup } = props;
+    const { alertsTopic, dbInstance, provisionUserFn, provisionUserLogGroup, preTokenGenerationFn, userPool, userPoolClient, httpApi, usersLogGroup } = props;
 
     cdk.Tags.of(this).add('Project', 'SubletNU');
 
@@ -114,6 +115,16 @@ export class MonitoringStack extends cdk.Stack {
     alarm('ProvisionUserErrors', {
       alarmDescription: 'ProvisionUserFn returned an error, so a sign-up may have no users row.',
       metric: provisionUserFn.metricErrors({ statistic: 'Sum', period: FIVE_MINUTES }),
+      threshold: 0,
+      comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
+      evaluationPeriods: 1,
+    });
+
+    // Runs on every sign-in AND token refresh: if it fails, Cognito fails both, and users are
+    // locked out once their access token expires (ADVERSARIAL_REVIEW.md AR-3).
+    alarm('PreTokenGenerationErrors', {
+      alarmDescription: 'The Pre Token Generation trigger failed, so sign-ins and token refreshes are failing.',
+      metric: preTokenGenerationFn.metricErrors({ statistic: 'Sum', period: FIVE_MINUTES }),
       threshold: 0,
       comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
       evaluationPeriods: 1,

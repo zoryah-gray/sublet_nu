@@ -67,6 +67,7 @@ new MonitoringStack(app, `SubletNU-Monitoring-${environment}`, {
   dbInstance: data.dbInstance,
   provisionUserFn: auth.provisionUserFn,
   provisionUserLogGroup: auth.provisionUserLogGroup,
+  preTokenGenerationFn: auth.preTokenGenerationFn,
   userPool: auth.userPool,
   userPoolClient: auth.userPoolClient,
   httpApi: api.httpApi,

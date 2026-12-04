@@ -46,6 +46,7 @@ export class AuthStack extends cdk.Stack {
   // Read by MonitoringStack for alarms and log metric filters.
   readonly provisionUserFn: lambda.Function;
   readonly provisionUserLogGroup: logs.LogGroup;
+  readonly preTokenGenerationFn: lambda.Function;
   readonly userPool: cognito.UserPool;
   readonly userPoolClient: cognito.UserPoolClient;
 
@@ -115,7 +116,7 @@ export class AuthStack extends cdk.Stack {
 
     // Outside the VPC and off the database: it only copies attributes into the access token.
     // Runs on every sign-in and token refresh; Cognito abandons it after 5 s.
-    const preTokenGenerationFn = new lambda.Function(this, 'PreTokenGenerationFn', {
+    const preTokenGenerationFn = this.preTokenGenerationFn = new lambda.Function(this, 'PreTokenGenerationFn', {
       runtime: lambda.Runtime.PYTHON_3_12,
       architecture: lambda.Architecture.X86_64,
       handler: 'pre_token_generation.lambda_handler',
