@@ -26,11 +26,14 @@ export interface ApiStackProps extends cdk.StackProps {
 // most connections UsersFn can hold. Budget: lib/monitoring-stack.ts DB_CONNECTIONS_ALARM (60).
 // Running total of reserved concurrency across VPC Lambdas: UsersFn 10. Add new ones here.
 export const USERS_FN_RESERVED_CONCURRENCY = 10;
-// Gateway turns excess traffic into 429s before it reaches Lambda (a throttled Lambda
-// surfaces as a 5xx). 10 warm environments at ~50 ms a request serve ~200 req/s, so these
-// sit well under that to leave room for cold starts (VPC + IAM token).
-const STAGE_THROTTLE_RATE_LIMIT = 20;
-const STAGE_THROTTLE_BURST_LIMIT = 40;
+// Gateway must turn excess traffic into 429s BEFORE Lambda's reserved-concurrency limit
+// does, because a throttled Lambda surfaces through HTTP API as a 5xx. So the burst (requests
+// admitted at once) equals the reservation, and the steady rate assumes the worst case: every
+// environment cold, ~1 s a request (VPC, TLS, IAM token) -> reservation / 1 s. Derived, so
+// raising the reservation raises both (ADVERSARIAL_REVIEW.md AR-13; AR-9 measures it deployed).
+const COLD_REQUEST_SECONDS = 1;
+const STAGE_THROTTLE_BURST_LIMIT = USERS_FN_RESERVED_CONCURRENCY;
+const STAGE_THROTTLE_RATE_LIMIT = USERS_FN_RESERVED_CONCURRENCY / COLD_REQUEST_SECONDS;
 // Amazon's public RDS root CAs; lives with the Python layer, copied into the bundle below.
 const CA_BUNDLE_PATH = 'apps/backend/functions/layer/python/rds-global-bundle.pem';
 

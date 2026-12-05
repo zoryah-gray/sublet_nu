@@ -1,5 +1,5 @@
 import { Match, Template } from 'aws-cdk-lib/assertions';
-import { ApiStack } from '../lib/api-stack';
+import { ApiStack, USERS_FN_RESERVED_CONCURRENCY } from '../lib/api-stack';
 import { AuthStack } from '../lib/auth-stack';
 import { DataStack } from '../lib/data-stack';
 import { TEST_ENV, testApp } from './cdk-test-app';
@@ -36,11 +36,13 @@ describe('ApiStack', () => {
     expect(keys).toEqual(['GET /users/me']);
   });
 
-  it('throttles the default stage', () => {
+  it('throttles the default stage at or below what UsersFn\'s reservation can run (AR-13)', () => {
     api.hasResourceProperties('AWS::ApiGatewayV2::Stage', {
       StageName: '$default',
-      DefaultRouteSettings: { ThrottlingRateLimit: 20, ThrottlingBurstLimit: 40 },
+      DefaultRouteSettings: { ThrottlingRateLimit: 10, ThrottlingBurstLimit: 10 },
     });
+    const [stage] = Object.values(api.findResources('AWS::ApiGatewayV2::Stage'));
+    expect(stage.Properties.DefaultRouteSettings.ThrottlingBurstLimit).toBeLessThanOrEqual(USERS_FN_RESERVED_CONCURRENCY);
   });
 
   it('reserves 10 concurrent executions for UsersFn (one DB connection each)', () => {
