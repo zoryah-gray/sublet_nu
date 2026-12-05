@@ -55,10 +55,9 @@ if [ -n "${FUNCTION_NAME:-}" ]; then
   echo "Waiting 200 s for CloudWatch to show whether those three calls reached the Lambda..."
   sleep 200
   after="$(invocations)"
-  # 'None' means no datapoint yet, which is also zero invocations.
-  [ "$before" = "None" ] && before=0
-  [ "$after" = "None" ] && after=0
-  check "Gateway-rejected calls invoked UsersFn 0 times" 0 "$((after - before))"
+  # CloudWatch prints floats ("3.0") or "None"; bash arithmetic can't, so awk does the math.
+  delta="$(awk -v a="$after" -v b="$before" 'BEGIN { if (a == "None") a = 0; if (b == "None") b = 0; printf "%d", a - b }')"
+  check "Gateway-rejected calls invoked UsersFn 0 times" 0 "$delta"
 fi
 
 check "ID token (rejected inside the Lambda)" 401 "$(status_of "$ID_TOKEN")"
