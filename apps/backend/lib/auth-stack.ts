@@ -71,13 +71,13 @@ export class AuthStack extends cdk.Stack {
       exclude: ['*', '!pre_sign_up.py'],
     });
 
-    // Bundled with requirements.txt (psycopg2-binary). Local pip with --platform
-    // fetches Lambda's x86_64 manylinux wheels without Docker; Docker is the fallback.
     // Standard library only, like AuthDomainFn: the zip holds just this one file.
     const preTokenGenerationCode = lambda.Code.fromAsset(authDir, {
       exclude: ['*', '!pre_token_generation.py'],
     });
 
+    // Bundled with requirements.txt (psycopg2-binary). Local pip with --platform
+    // fetches Lambda's x86_64 manylinux wheels without Docker; Docker is the fallback.
     const provisionUserCode = lambda.Code.fromAsset(authDir, {
       exclude: ['pre_sign_up.py', 'pre_token_generation.py', ...PACKAGING_JUNK],
       bundling: {
