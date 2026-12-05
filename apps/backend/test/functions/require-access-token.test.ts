@@ -33,6 +33,10 @@ describe('requireAccessToken', () => {
     expect(requireAccessToken(eventWith(accessClaims()))).toEqual({ sub: SUB, email: 'ag2021@u.northwestern.edu', name: 'Ada Gray' });
   });
 
+  it('returns the email trimmed, as it was checked (AR-18)', () => {
+    expect(requireAccessToken(eventWith(accessClaims({ email: '  ag2021@u.northwestern.edu \n' }))).email).toBe('ag2021@u.northwestern.edu');
+  });
+
   it('treats a missing name as null', () => {
     expect(requireAccessToken(eventWith(accessClaims({ name: undefined }))).name).toBeNull();
   });

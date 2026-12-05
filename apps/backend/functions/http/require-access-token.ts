@@ -32,9 +32,11 @@ export function requireAccessToken(event: APIGatewayProxyEventV2WithJWTAuthorize
   if (typeof sub !== 'string' || !UUID_PATTERN.test(sub)) {
     throw new HttpError('unauthorized');
   }
-  if (typeof email !== 'string' || email.trim() === '' || email.length > MAX_EMAIL_LENGTH) {
+  // Trimmed once; the checks and the returned value use the same string (AR-18).
+  const trimmedEmail = typeof email === 'string' ? email.trim() : '';
+  if (trimmedEmail === '' || trimmedEmail.length > MAX_EMAIL_LENGTH) {
     throw new HttpError('unauthorized');
   }
   const fullName = typeof name === 'string' && name.trim() !== '' ? name.trim().slice(0, MAX_NAME_LENGTH) : null;
-  return { sub, email, name: fullName };
+  return { sub, email: trimmedEmail, name: fullName };
 }
