@@ -7,7 +7,8 @@
 #   API_URL        the ApiUrl output of SubletNU-Api-<env>, no trailing slash
 #   ACCESS_TOKEN   a current Cognito access token for a test user
 #   ID_TOKEN       that user's current ID token
-#   FUNCTION_NAME  UsersFn's physical name (CloudFormation output / console), for the invocation count
+#   FUNCTION_NAME  UsersFn's physical name (CloudFormation output / console), for the invocation count.
+#                  Nothing else may call the dev API during the run: the check is "zero invocations".
 #   AWS_REGION     us-east-2 (default)
 # Needs curl, and the AWS CLI for the invocation check (skipped if FUNCTION_NAME is unset).
 set -euo pipefail
@@ -26,12 +27,13 @@ status_of() {
   fi
 }
 
-# Prints UsersFn's Invocations sum for the last 10 minutes (CloudWatch lags ~1-2 min).
-invocations() {
+# Prints UsersFn's total Invocations from a fixed start time until now, summing every
+# datapoint (one window, read once: AR-15). Input: start time, ISO 8601 UTC.
+invocations_since() {
   aws cloudwatch get-metric-statistics --region "$REGION" --namespace AWS/Lambda --metric-name Invocations \
-    --dimensions "Name=FunctionName,Value=$FUNCTION_NAME" --statistics Sum --period 600 \
-    --start-time "$(date -u -v-10M +%FT%TZ 2>/dev/null || date -u -d '-10 min' +%FT%TZ)" --end-time "$(date -u +%FT%TZ)" \
-    --query 'Datapoints[0].Sum' --output text
+    --dimensions "Name=FunctionName,Value=$FUNCTION_NAME" --statistics Sum --period 60 \
+    --start-time "$1" --end-time "$(date -u +%FT%TZ)" \
+    --query 'sum(Datapoints[].Sum)' --output text
 }
 
 # Compares an observed status with the expected one. Input: label, expected, observed.
@@ -42,22 +44,20 @@ check() {
 # A tampered token: valid shape, signature will not verify.
 TAMPERED="${ACCESS_TOKEN%.*}.AAAA"
 
-if [ -n "${FUNCTION_NAME:-}" ]; then
-  # Metrics lag 1-3 minutes, so snapshot now, send the bad calls, wait, and compare.
-  before="$(invocations)"
-fi
+# The window starts here, just before the calls Gateway must reject.
+window_start="$(date -u +%FT%TZ)"
 
 check "no token (Gateway)" 401 "$(status_of '')"
 check "tampered signature (Gateway)" 401 "$(status_of "$TAMPERED")"
 check "garbage token (Gateway)" 401 "$(status_of 'not-a-jwt')"
 
 if [ -n "${FUNCTION_NAME:-}" ]; then
-  echo "Waiting 200 s for CloudWatch to show whether those three calls reached the Lambda..."
+  echo "Waiting 200 s for CloudWatch (it lags 1-3 min) to show whether those three calls reached the Lambda..."
   sleep 200
-  after="$(invocations)"
-  # CloudWatch prints floats ("3.0") or "None"; bash arithmetic can't, so awk does the math.
-  delta="$(awk -v a="$after" -v b="$before" 'BEGIN { if (a == "None") a = 0; if (b == "None") b = 0; printf "%d", a - b }')"
-  check "Gateway-rejected calls invoked UsersFn 0 times" 0 "$delta"
+  total="$(invocations_since "$window_start")"
+  # CloudWatch prints floats ("3.0") or "None"; bash arithmetic can't, so awk does it (AR-14).
+  count="$(awk -v t="$total" 'BEGIN { if (t == "None") t = 0; printf "%d", t }')"
+  check "Gateway-rejected calls invoked UsersFn 0 times" 0 "$count"
 fi
 
 check "ID token (rejected inside the Lambda)" 401 "$(status_of "$ID_TOKEN")"
