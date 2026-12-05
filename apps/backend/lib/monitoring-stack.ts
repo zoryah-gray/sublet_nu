@@ -26,6 +26,10 @@ const METRIC_NAMESPACE = 'SubletNU';
 const FIVE_MINUTES = cdk.Duration.minutes(5);
 // Percent of API requests answered 5xx, over one period, above which the API alarm fires.
 const API_5XX_PERCENT_ALARM = 1;
+// Below this many requests a percentage is noise (one 503 in 4 requests is 25%), so only an
+// absolute count of 5xx fires the alarm there (ADVERSARIAL_REVIEW.md AR-17).
+const API_5XX_MIN_REQUESTS = 20;
+const API_5XX_LOW_TRAFFIC_COUNT = 5;
 // t4g.micro allows roughly 80-110 connections (RDS formula); 60 is the audit's connection budget.
 const DB_CONNECTIONS_ALARM = 60;
 // 10% of the 20 GiB allocated in DataStack.
@@ -151,11 +155,12 @@ export class MonitoringStack extends cdk.Stack {
     });
 
     // 5xx only: 4xx (401 from the authorizer, 403, 409, 429) is the API working as designed.
-    // IF() keeps an idle period at 0% instead of dividing by zero.
+    // With enough traffic: the 5xx percentage. With little: 100% only if 5 or more 5xx (an
+    // outage), else 0. An idle period is 0, never a divide by zero.
     alarm('ApiServerErrorRate', {
-      alarmDescription: `More than ${API_5XX_PERCENT_ALARM}% of API requests returned 5xx over 5 minutes.`,
+      alarmDescription: `More than ${API_5XX_PERCENT_ALARM}% of API requests returned 5xx over 5 minutes (at least ${API_5XX_MIN_REQUESTS} requests), or ${API_5XX_LOW_TRAFFIC_COUNT}+ 5xx at lower traffic.`,
       metric: new cloudwatch.MathExpression({
-        expression: 'IF(requests > 0, 100 * errors / requests, 0)',
+        expression: `IF(requests >= ${API_5XX_MIN_REQUESTS}, 100 * errors / requests, IF(errors >= ${API_5XX_LOW_TRAFFIC_COUNT}, 100, 0))`,
         usingMetrics: {
           errors: httpApi.metricServerError({ statistic: 'Sum', period: FIVE_MINUTES }),
           requests: httpApi.metricCount({ statistic: 'Sum', period: FIVE_MINUTES }),

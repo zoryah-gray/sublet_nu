@@ -79,12 +79,12 @@ describe('MonitoringStack', () => {
     expect(throttles[0].Properties.Dimensions).toBeUndefined();
   });
 
-  it('alarms when over 1% of API requests are 5xx in 5 minutes, and not on an idle API', () => {
+  it('alarms when over 1% of API requests are 5xx in 5 minutes, needing a real sample (AR-17)', () => {
     const [alarm] = alarms.filter((a) => a.Properties.Metrics?.some((m: { Expression?: string }) => m.Expression?.includes('100 *')));
     expect(alarm.Properties.Threshold).toBe(1);
     expect(alarm.Properties.ComparisonOperator).toBe('GreaterThanThreshold');
     const expression = alarm.Properties.Metrics.find((m: { Expression?: string }) => m.Expression).Expression;
-    expect(expression).toBe('IF(requests > 0, 100 * errors / requests, 0)');
+    expect(expression).toBe('IF(requests >= 20, 100 * errors / requests, IF(errors >= 5, 100, 0))');
     const metricNames = alarm.Properties.Metrics.flatMap((m: { MetricStat?: { Metric: { MetricName: string } } }) => m.MetricStat?.Metric.MetricName ?? []);
     expect(metricNames.sort()).toEqual(['5xx', 'Count']);
   });
