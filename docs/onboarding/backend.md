@@ -72,10 +72,14 @@ sequenceDiagram
 |---|---|---|
 | 1: PreSignUp domain gate (pure) | `test/functions/test_pre_sign_up.py` | CI + `python -m pytest` (from `apps/backend`) |
 | 1: PostConfirmation against local Postgres | `test/functions/test_post_confirmation.py` | CI. Locally needs `DATABASE_URL` (docker `db`) |
+| 1: access-token guard, session resolution, GET /users/me | `test/functions/require-access-token.test.ts`, `test/db/resolve-session.db.test.ts`, `test/db/get-users-me.db.test.ts` | CI. DB tests need `DATABASE_URL` (docker `db`) |
+| 1: Pre Token Generation trigger | `test/functions/test_pre_token_generation.py` | CI + `python -m pytest` |
+| 1: API / monitoring stacks, log-string pin | `test/api-stack.test.ts`, `test/monitoring-stack.test.ts`, `test/log-strings.test.ts` | CI (jest) |
+| 2: deployed API: 401 at Gateway with zero Lambda invocations, ID token rejected in the Lambda | `scripts/api-smoke.sh` | Manual, after `cdk deploy SubletNU-Api-dev` |
 | 2: real sandbox Cognito + RDS (tokens, authorizer, IAM DB auth) | `test/integration/test_auth_sandbox.py` | Manual only: `SUBLETNU_SANDBOX=1` plus env listed in the file |
 | 3: E2E route guards | `apps/frontend/e2e/auth.spec.ts` | Manual: `npm run test:e2e -w apps/frontend` |
 
-Python test deps: `pip install -r apps/backend/requirements-dev.txt`. TypeScript DB tests: `npm test -w apps/backend` (jest).
+Python test deps: `pip install -r apps/backend/requirements-dev.txt`. TypeScript DB tests: `npm test -w apps/backend` (jest). It runs every suite except `session-pressure.db.test.ts` in parallel, then runs that one alone (`npm run test:pressure`): it saturates `users` writes under a 2 s `lock_timeout` and gets flaky when other suites share the DB (ADVERSARIAL_REVIEW.md AR-20). A bare `npx jest` runs everything at once and can flake.
 
 ## Deploying
 
@@ -91,6 +95,8 @@ Prerequisites (one-time, per account):
 cd apps/backend
 npx cdk synth -c environment=dev -c alertEmail=you@example.com
 npx cdk deploy SubletNU-Data-dev SubletNU-Auth-dev -c environment=dev -c alertEmail=...
+# Then the API. Order matters: Auth first (the pool gains the Pre Token Generation trigger), then Api, then Monitoring (it reads Api's outputs).
+npx cdk deploy SubletNU-Api-dev SubletNU-Monitoring-dev -c environment=dev -c alertEmail=...
 ```
 
 After the first DB deploy, the Postgres roles and schema go in through Lambdas (RDS is unreachable from a laptop or CI). Order matters:
@@ -137,7 +143,12 @@ After the first DB deploy, the Postgres roles and schema go in through Lambdas (
 | Token lifetimes | app client | access 1 h, ID 1 h, refresh 5 days |
 | Region pinned to `us-east-2` | `bin/backend.ts` | Regional secrets and the CDK bootstrap live there; `cdk.context.json` caches the AZ lookup (commit it) |
 | No local junk in Lambda zips | `auth-stack.ts` `PACKAGING_JUNK` | `__pycache__`, `*.pyc`, `.DS_Store` from local runs never ship |
+| API: JWT authorizer on the whole API, then `requireAccessToken` in every handler | `lib/api-stack.ts`, `functions/http/require-access-token.ts` | Gateway verifies signature/issuer/expiry/client before any Lambda runs; the handler rejects ID tokens, which Gateway can't tell from access tokens. `test/handler-conventions.test.ts` fails a handler that skips it |
+| API: the caller is the token, never a request field | `functions/http/resolve-session.ts` | `GET /users/me` reads by the `users.id` resolved from the token's `sub` (CLAUDE.md rule 4) |
+| API responses never cached, never carry driver text | `functions/http/http-error.ts` | `cache-control: no-store` on every response; bodies are a short code only |
 | CA bundle committed | `.gitignore` exception | `*.pem` would otherwise drop it from git; CI deploys from a clean checkout and `verify-full` would fail every DB connection |
+
+**Erasing a user (ADVERSARIAL_REVIEW.md AR-4).** The API recreates a `users` row for any valid token whose `sub` has none: that is how it heals a failed PostConfirmation. So a hard-deleted row comes back on the user's next request while their Cognito account still exists (access tokens last up to 1 h, refresh tokens 5 days). To erase someone: (1) disable the Cognito user and revoke its refresh tokens (`AdminUserGlobalSignOut`); (2) **wait out the access-token lifetime, 1 hour** (`accessTokenValidity` in `auth-stack.ts`), because the API's JWT authorizer verifies tokens locally and never sees a revocation, so a token issued before step 1 still works; (3) then delete the row, and delete the Cognito user. Deleting sooner leaves an up-to-1-hour window in which any API call recreates the row with the person's email and name (ADVERSARIAL_REVIEW.md AR-12). Only the erasure-tombstone backlog item removes that window. Soft-delete (`deleted_at`) needs none of this: the API answers 403 and never revives it.
 
 Known, accepted: `npm audit --omit=dev` still lists `aws-cdk-lib`'s bundled `minimatch`/`brace-expansion` (DoS in glob parsing). They run only at synth time on a developer/CI machine, never in a deployed Lambda or page, and there's no upstream fix yet.
 

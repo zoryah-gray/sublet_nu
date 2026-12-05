@@ -25,12 +25,14 @@ function sign(claims: JWTPayload): Promise<string> {
   return new SignJWT(claims).setProtectedHeader({ kid: `${'k'.repeat(43)}=`, alg: 'RS256' }).sign(privateKey);
 }
 
-/** Every claim Cognito puts in an access token for a Google-federated user. */
+/** Every claim Cognito puts in an access token for a Google-federated user, plus the trigger's email and name. */
 function accessClaims(): JWTPayload {
   const now = Math.floor(Date.now() / 1000);
   return {
     sub: UUID, 'cognito:groups': GROUPS, iss: ISS, version: 2, client_id: CLIENT_ID, origin_jti: UUID, event_id: UUID,
     token_use: 'access', scope: 'openid profile email', auth_time: now, exp: now + 3600, iat: now, jti: UUID, username: USERNAME,
+    // Added by the Pre Token Generation trigger (apps/backend/functions/auth/pre_token_generation.py).
+    email: LONG_EMAIL, name: LONG_NAME,
   };
 }
 

@@ -46,6 +46,7 @@ export class AuthStack extends cdk.Stack {
   // Read by MonitoringStack for alarms and log metric filters.
   readonly provisionUserFn: lambda.Function;
   readonly provisionUserLogGroup: logs.LogGroup;
+  readonly preTokenGenerationFn: lambda.Function;
   readonly userPool: cognito.UserPool;
   readonly userPoolClient: cognito.UserPoolClient;
 
@@ -70,10 +71,15 @@ export class AuthStack extends cdk.Stack {
       exclude: ['*', '!pre_sign_up.py'],
     });
 
+    // Standard library only, like AuthDomainFn: the zip holds just this one file.
+    const preTokenGenerationCode = lambda.Code.fromAsset(authDir, {
+      exclude: ['*', '!pre_token_generation.py'],
+    });
+
     // Bundled with requirements.txt (psycopg2-binary). Local pip with --platform
     // fetches Lambda's x86_64 manylinux wheels without Docker; Docker is the fallback.
     const provisionUserCode = lambda.Code.fromAsset(authDir, {
-      exclude: ['pre_sign_up.py', ...PACKAGING_JUNK],
+      exclude: ['pre_sign_up.py', 'pre_token_generation.py', ...PACKAGING_JUNK],
       bundling: {
         image: lambda.Runtime.PYTHON_3_12.bundlingImage,
         platform: 'linux/amd64',
@@ -106,6 +112,17 @@ export class AuthStack extends cdk.Stack {
         ENVIRONMENT: environment,
       },
       logGroup: functionLogGroup(this, 'AuthDomainFnLogs'),
+    });
+
+    // Outside the VPC and off the database: it only copies attributes into the access token.
+    // Runs on every sign-in and token refresh; Cognito abandons it after 5 s.
+    const preTokenGenerationFn = this.preTokenGenerationFn = new lambda.Function(this, 'PreTokenGenerationFn', {
+      runtime: lambda.Runtime.PYTHON_3_12,
+      architecture: lambda.Architecture.X86_64,
+      handler: 'pre_token_generation.lambda_handler',
+      code: preTokenGenerationCode,
+      timeout: cdk.Duration.seconds(3),
+      logGroup: functionLogGroup(this, 'PreTokenGenerationFnLogs'),
     });
 
     // In the VPC because RDS is only reachable there. Outbound is limited to
@@ -163,11 +180,18 @@ export class AuthStack extends cdk.Stack {
         preSignUp: authDomainFn,
         postConfirmation: provisionUserFn,
       },
+      // Access-token customization (event V2_0) needs Essentials or Plus. Essentials is the
+      // cheapest plan that has it: free up to 10,000 MAU. Explicit so a CDK default change can't move it.
+      featurePlan: cognito.FeaturePlan.ESSENTIALS,
       // No passwords exist (Google only), so there's nothing to recover.
       accountRecovery: cognito.AccountRecovery.NONE,
       // The pool maps every users.cognito_sub; deleting it orphans every account.
       deletionProtection: environment === 'prod',
     });
+
+    // Adds email and name to the ACCESS token (the API's session resolution needs them).
+    // V2_0 is the event version that can customize access tokens.
+    userPool.addTrigger(cognito.UserPoolOperation.PRE_TOKEN_GENERATION_CONFIG, preTokenGenerationFn, cognito.LambdaVersion.V2_0);
 
     const userPoolDomain = userPool.addDomain('HostedDomain', {
       cognitoDomain: {
