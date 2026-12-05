@@ -1,6 +1,6 @@
 // GET /users/me: the caller's own users row. The caller is whoever the access token says;
 // there is no path or query parameter that could pick another user.
-import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyStructuredResultV2 } from 'aws-lambda';
+import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyStructuredResultV2, Context } from 'aws-lambda';
 import type { Pool } from 'pg';
 import { getPool } from '../../db/pool';
 import { withConnectionRetry } from '../http/connection-retry';
@@ -31,12 +31,15 @@ async function readOwnUser(pool: Pool, userId: string): Promise<UserRow> {
   return result.rows[0];
 }
 
-/** Lambda entry point. Input: API Gateway v2 event. Output: 200 with the caller's user, or the mapped error. */
-export async function handler(event: APIGatewayProxyEventV2WithJWTAuthorizer): Promise<APIGatewayProxyStructuredResultV2> {
+/** Lambda entry point. Input: API Gateway v2 event, Lambda context. Output: 200 with the caller's user, or the mapped error. */
+export async function handler(
+  event: APIGatewayProxyEventV2WithJWTAuthorizer,
+  context: Pick<Context, 'getRemainingTimeInMillis'>,
+): Promise<APIGatewayProxyStructuredResultV2> {
   try {
     const claims = requireAccessToken(event);
     const pool = getPool();
-    const user = await withConnectionRetry(async () => readOwnUser(pool, await resolveSession(pool, claims)));
+    const user = await withConnectionRetry(async () => readOwnUser(pool, await resolveSession(pool, claims)), () => context.getRemainingTimeInMillis());
     return jsonResponse(200, user);
   } catch (err) {
     return errorResponse(err);

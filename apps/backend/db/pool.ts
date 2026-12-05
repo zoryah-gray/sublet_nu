@@ -10,11 +10,11 @@
 // The pool lives at module scope so a warm container reuses its connection. statement_timeout
 // (5 s) and lock_timeout (2 s) are role-level settings on app_user, so there are none here.
 import { readFileSync } from 'fs';
-import path from 'path';
+import * as path from 'path';
 import { Signer } from '@aws-sdk/rds-signer';
 import { Pool } from 'pg';
 
-const CONNECT_TIMEOUT_MS = 4000;
+export const CONNECT_TIMEOUT_MS = 4000;
 const IDLE_TIMEOUT_MS = 30_000;
 // Amazon's public RDS root CAs; the bundle step in lib/api-stack.ts copies the file next to the handler.
 const CA_BUNDLE_FILE = 'rds-global-bundle.pem';

@@ -85,7 +85,8 @@ export class ApiStack extends cdk.Stack {
       allowAllOutbound: false,
       // CPU scales with memory; the cold connect (TLS + IAM token signing) is CPU-bound.
       memorySize: 512,
-      timeout: cdk.Duration.seconds(10),
+      // A failed first attempt (4 s connect) plus a full retry (4 s connect + 5 s statement) fits (AR-16).
+      timeout: cdk.Duration.seconds(15),
       reservedConcurrentExecutions: USERS_FN_RESERVED_CONCURRENCY,
       environment: {
         DB_HOST: dbInstance.dbInstanceEndpointAddress,

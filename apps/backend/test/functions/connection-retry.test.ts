@@ -1,5 +1,5 @@
 import { DatabaseError } from 'pg';
-import { isConnectionLoss, withConnectionRetry } from '../../functions/http/connection-retry';
+import { isConnectionLoss, RETRY_MIN_REMAINING_MS, withConnectionRetry } from '../../functions/http/connection-retry';
 import { HttpError } from '../../functions/http/http-error';
 
 /** A DatabaseError with a given SQLSTATE, as pg would raise it. */
@@ -10,6 +10,7 @@ function pgError(code: string): DatabaseError {
 }
 
 const connectionReset = Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' });
+const plentyOfTime = (): number => 15_000;
 
 describe('isConnectionLoss', () => {
   it.each(['57P01', '57P02', '57P03', '08006', '08003'])('treats SQLSTATE %s as connection loss', (code) => {
@@ -35,20 +36,26 @@ describe('withConnectionRetry', () => {
 
   it('retries exactly once after connection loss and returns the second result', async () => {
     const work = jest.fn().mockRejectedValueOnce(pgError('57P01')).mockResolvedValueOnce('ok');
-    await expect(withConnectionRetry(work)).resolves.toBe('ok');
+    await expect(withConnectionRetry(work, plentyOfTime)).resolves.toBe('ok');
     expect(work).toHaveBeenCalledTimes(2);
   });
 
   it('gives up after one retry with a 503, never loops', async () => {
     const work = jest.fn().mockRejectedValue(connectionReset);
-    await expect(withConnectionRetry(work)).rejects.toMatchObject({ code: 'service_unavailable' });
+    await expect(withConnectionRetry(work, plentyOfTime)).rejects.toMatchObject({ code: 'service_unavailable' });
     expect(work).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns a typed 503 without retrying when a full retry would outlive the Lambda (AR-16)', async () => {
+    const work = jest.fn().mockRejectedValue(pgError('57P01'));
+    await expect(withConnectionRetry(work, () => RETRY_MIN_REMAINING_MS - 1)).rejects.toMatchObject({ code: 'service_unavailable' });
+    expect(work).toHaveBeenCalledTimes(1);
   });
 
   it('does not retry contention, authorization or bugs', async () => {
     for (const err of [new HttpError('service_unavailable', pgError('55P03')), new HttpError('forbidden'), new TypeError('bug')]) {
       const work = jest.fn().mockRejectedValue(err);
-      await expect(withConnectionRetry(work)).rejects.toBe(err);
+      await expect(withConnectionRetry(work, plentyOfTime)).rejects.toBe(err);
       expect(work).toHaveBeenCalledTimes(1);
     }
   });
