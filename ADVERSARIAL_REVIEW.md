@@ -98,6 +98,13 @@ It also asserts every Lambda in `ApiStack` is a handler the scan found, so a new
 **Proposed.** Move the new block above that comment.
 **Status:** applied in `4e0b576`.
 
+## From the final verification run (written up before fixing, same rules)
+
+### AR-20 · Medium · The pressure suite is flaky when Jest runs every DB suite in parallel (CI included)
+**Found.** In the final `npx jest` runs, 1 of 3 full runs failed: a racing first login in `session-pressure.db.test.ts` returned `service_unavailable`. An earlier run also failed 12 tests in `ensure-user`, `ensure-user-concurrency` and `account-conflict-owner`. Run alone, the same suites passed 20/20. Jest runs test files in parallel workers against one Postgres, and so does CI (`npm run test --workspace=apps/backend`). The pressure test saturates `users` writes under a 2 s `lock_timeout`, so another suite's inserts in the same window push a legitimate wait past the timeout. That gives a correct 503 (production behaves the same) on a test that assumes it has the DB to itself, and the pressure load slows the other suites the same way. The handler is fine; the test harness is flaky, which would block unrelated PRs.
+**Proposed.** Keep the assertion strict and isolate the suite: `npm test` runs every other suite with `--testPathIgnorePatterns session-pressure`, then runs the pressure suite alone. CI uses `npm test`, so it inherits the split, and no test is dropped.
+**Status:** pending.
+
 ## Checked, not fixed (and why)
 
 ### AR-6 · Timing side channel: conflict path vs. normal provisioning
