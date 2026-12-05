@@ -79,7 +79,7 @@ sequenceDiagram
 | 2: real sandbox Cognito + RDS (tokens, authorizer, IAM DB auth) | `test/integration/test_auth_sandbox.py` | Manual only: `SUBLETNU_SANDBOX=1` plus env listed in the file |
 | 3: E2E route guards | `apps/frontend/e2e/auth.spec.ts` | Manual: `npm run test:e2e -w apps/frontend` |
 
-Python test deps: `pip install -r apps/backend/requirements-dev.txt`. TypeScript DB tests: `npm test -w apps/backend` (jest).
+Python test deps: `pip install -r apps/backend/requirements-dev.txt`. TypeScript DB tests: `npm test -w apps/backend` (jest). It runs every suite except `session-pressure.db.test.ts` in parallel, then runs that one alone (`npm run test:pressure`): it saturates `users` writes under a 2 s `lock_timeout` and gets flaky when other suites share the DB (ADVERSARIAL_REVIEW.md AR-20). A bare `npx jest` runs everything at once and can flake.
 
 ## Deploying
 

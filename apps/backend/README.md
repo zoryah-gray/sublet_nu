@@ -45,7 +45,7 @@ other DSL call.
 | `npm run migrate:down -w apps/backend` | revert the most recent migration |
 | `npm run migrate:down:all -w apps/backend` | revert every migration (`down 0 --timestamp`) |
 | `npm run migrate:create -w apps/backend -- <name>` | new `.mjs` migration from the template |
-| `npm test -w apps/backend` | jest, including the DB tests in `test/db/` |
+| `npm test -w apps/backend` | jest, including the DB tests in `test/db/` (the pressure suite runs alone, last; AR-20) |
 
 `docker compose down` keeps the data volume; `docker compose down -v` wipes it.
 
