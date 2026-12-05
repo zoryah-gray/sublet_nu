@@ -61,42 +61,42 @@ It also asserts every Lambda in `ApiStack` is a handler the scan found, so a new
 ### AR-12 · High · The erasure runbook added for AR-4 still lets the row come back for up to an hour
 **Found.** AR-4's doc says to disable the Cognito user and run `AdminUserGlobalSignOut` before deleting the row. That stops **refresh**, but the HTTP API's JWT authorizer verifies signature and expiry locally and never asks Cognito about revocation. So an access token issued before the sign-out keeps working for up to 1 h, and the next `GET /users/me` with it recreates the row with the person's email and name. The runbook, followed exactly, leaks the PII it meant to erase.
 **Proposed.** Fix the runbook: disable + global sign-out, then **wait out the access-token lifetime (1 h, `accessTokenValidity`) before deleting the row**, or delete and check again after an hour. Say plainly that only the tombstone backlog item removes the window.
-**Status:** proposed
+**Status:** applied in `067fe54`.
 
 ### AR-13 · Medium · Gateway burst (40) exceeds UsersFn's reserved concurrency (10), so the throttle doesn't protect the Lambda
 **Found.** Gateway admits a burst of 40 at once, but only 10 environments can run, and a cold one takes about a second. The other ~30 are throttled by Lambda, and HTTP API returns those as **5xx**, not 429. That also fires the 5xx alarm. The `api-stack.ts` comment claims the opposite. This sharpens AR-9: it's a fix, not just a measurement.
 **Proposed.** Burst = 10 (= `USERS_FN_RESERVED_CONCURRENCY`, so a simultaneous wave fits), rate = 10 req/s (10 environments at ~1 s cold latency). Derive both from the constant so they can't drift apart, and fix the comment. AR-9's post-deploy load test then checks whether warm traffic justifies raising the rate.
-**Status:** proposed
+**Status:** applied in `09d1ef3`.
 
 ### AR-14 · Medium · `api-smoke.sh` crashes on CloudWatch's float output
 **Found.** `get-metric-statistics … --output text` prints `Sum` as `3.0`. Bash's `$((after - before))` errors on it, and under `set -e` the script stops before the ID-token and access-token checks.
 **Proposed.** Compare with `awk`, no shell arithmetic on floats.
-**Status:** proposed
+**Status:** applied in `40f31e7`.
 
 ### AR-15 · Medium · `api-smoke.sh`'s invocation delta compares two different sliding windows
 **Found.** Each read sums "the last 10 minutes" at a different moment, and takes `Datapoints[0]` of possibly two datapoints in arbitrary order. Older invocations falling out of the window produce false failures (negative deltas) or hide real invocations.
 **Proposed.** Record one fixed start time right before the bad-token calls; after the wait, read once over [start, now] at 60 s resolution and sum **all** datapoints (`sum(Datapoints[].Sum)`). The check is "that sum is 0". Dev must have no other traffic during the run (stated in the script).
-**Status:** proposed
+**Status:** applied in `8983658`. Not run against AWS (no deploy); syntax-checked only.
 
 ### AR-16 · Low · The AR-1 retry can outlive the Lambda's 10 s timeout
 **Found.** A failed attempt can spend the 4 s connect timeout (plus IAM signing), and the retry can spend 4 s connect plus up to 5 s `statement_timeout`. If the Lambda is killed mid-retry, the client gets Gateway's untyped error instead of the designed 503 + `Retry-After`.
 **Proposed.** Deadline-aware retry, like `post_confirmation.py`'s: retry only when the remaining time covers a full attempt (4 s connect + 5 s statement = 9 s), else return the 503 at once. Raise `UsersFn`'s timeout from 10 s to 15 s so the normal "connect failed fast, retry" case fits.
-**Status:** proposed
+**Status:** applied in `9faf788`. Retries only with ≥ 9 s left (`RETRY_MIN_REMAINING_MS`). Verified on the real esbuild bundle with fake credentials against an unreachable host: retry once, then typed 503 + `Retry-After`. The same commit fixes `pool.ts`'s `import path from 'path'` (needs `esModuleInterop`; esbuild hid it).
 
 ### AR-17 · Low · The 5xx-rate alarm fires on one expected 503 at night
 **Found.** With 4 requests in 5 minutes, a single 503 is 25%, far over 1%. The API returns 503 by design for contention and repeated connection loss, so low-traffic periods would page on noise.
 **Proposed.** Keep "5xx > 1% over 5 min" (the handoff's spec) but require a minimum sample: `IF(requests >= 20, 100 * errors / requests, IF(errors >= 5, 100, 0))`. Below 20 requests, only 5 or more 5xx (a real outage) fires it.
-**Status:** proposed
+**Status:** applied in `1a9340b`.
 
 ### AR-18 · Low · `requireAccessToken` checks the trimmed email but returns the untrimmed one
 **Found.** The empty check trims; the returned claim doesn't. `ensure_user` only lowercases, so whitespace would be stored or fail the campus lookup.
 **Proposed.** Trim once, check emptiness and length on the trimmed value, return it.
-**Status:** proposed
+**Status:** applied in `be888b1`.
 
 ### AR-19 · Nit · New `preTokenGenerationCode` block sits under `provisionUserCode`'s comment
 **Found.** `auth-stack.ts`: the psycopg2 bundling comment now sits above the standard-library asset, followed by a contradicting comment.
 **Proposed.** Move the new block above that comment.
-**Status:** proposed
+**Status:** applied in `4e0b576`.
 
 ## Checked, not fixed (and why)
 
