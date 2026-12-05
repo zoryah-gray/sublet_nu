@@ -117,7 +117,7 @@ Checked: every request re-reads `deleted_at` (fast path), and `readOwnUser` re-f
 CDK's default lets the client write every writable attribute. Restricting `writeAttributes` was considered and **rejected**: Cognito requires attributes mapped from an IdP to be writable by the app client, or federated sign-ins fail to update them. It's mitigated twice already: tokens from the Hosted UI carry `openid profile email` scopes, not `aws.cognito.signin.user.admin`, so they can't call `UpdateUserAttributes`; and a changed email becomes unverified, which the Pre Token trigger now refuses to put in a token.
 
 ### AR-9 · Gateway throttle vs. cold starts (deploy-time measurement)
-If all 10 environments are cold at once (init + TLS + IAM token, about 0.5–1 s each), a burst could reach Lambda's reserved limit before Gateway's 20 rps. That shows up as 5xx, not 429. It can only be measured against a deployed API. **Not fixed here:** after the dev deploy, run sustained load slightly above 20 rps and confirm the 429s come from Gateway. If Lambda throttles first, lower the stage limits.
+If all 10 environments are cold at once (init + TLS + IAM token, about 0.5–1 s each), a burst could reach Lambda's reserved limit before Gateway's limit (20 rps when written; 10 rps / burst 10 since AR-13, which narrows this gap). That shows up as 5xx, not 429. It can only be measured against a deployed API. **Not fixed here:** after the dev deploy, run sustained load slightly above 10 rps and confirm the 429s come from Gateway. If Lambda throttles first, lower the stage limits.
 
 ### AR-10 · Contention 503s count toward `ApiServerErrorRate`
 Intended. A sustained rate of lock or statement timeouts above 1% is real degradation worth an email. Not changed.
