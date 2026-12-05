@@ -3,6 +3,7 @@
 // timing out. One retry on a fresh connection turns that into a normal response. Lock and
 // statement timeouts are NOT connection loss: they are returned as 503 for the client to retry.
 import { DatabaseError } from 'pg';
+import { CONNECT_TIMEOUT_MS } from '../../db/pool';
 import { HttpError } from './http-error';
 
 // admin_shutdown, crash_shutdown, cannot_connect_now; class 08 is "connection exception".
@@ -11,6 +12,11 @@ const CONNECTION_EXCEPTION_CLASS = '08';
 // Not a DatabaseError: the driver or socket failed before Postgres answered.
 const NETWORK_ERROR_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EPIPE']);
 const NETWORK_ERROR_MESSAGES = ['timeout exceeded when trying to connect', 'Connection terminated', 'Client has encountered a connection error'];
+// app_user's role-level statement_timeout on RDS.
+const STATEMENT_TIMEOUT_MS = 5000;
+// A retry is only started if a whole worst-case attempt (connect, then one statement at its
+// timeout) still fits before Lambda kills the invocation (ADVERSARIAL_REVIEW.md AR-16).
+export const RETRY_MIN_REMAINING_MS = CONNECT_TIMEOUT_MS + STATEMENT_TIMEOUT_MS;
 
 /** Whether an error means the connection is gone (worth one retry on a new one). Input: anything thrown. */
 export function isConnectionLoss(err: unknown): boolean {
@@ -30,15 +36,21 @@ export function isConnectionLoss(err: unknown): boolean {
 
 /**
  * Runs a handler's database section, and once more if the first attempt lost its connection.
- * Input: the work; it must be safe to repeat (reads, ensure_user). Output: its result.
- * A second connection loss becomes HttpError('service_unavailable'); anything else is rethrown as is.
+ * Input: the work (it must be safe to repeat: reads, ensure_user); the Lambda's remaining time.
+ * Output: its result. Connection loss with too little time left for a full retry, or a
+ * second connection loss, becomes HttpError('service_unavailable'), a typed 503 the client
+ * can retry, rather than Lambda's own timeout. Anything else is rethrown as is.
  */
-export async function withConnectionRetry<T>(work: () => Promise<T>): Promise<T> {
+export async function withConnectionRetry<T>(work: () => Promise<T>, remainingMs: () => number): Promise<T> {
   try {
     return await work();
   } catch (err) {
     if (!isConnectionLoss(err)) {
       throw err;
+    }
+    if (remainingMs() < RETRY_MIN_REMAINING_MS) {
+      console.log('Connection loss with no time left to retry');
+      throw err instanceof HttpError ? err : new HttpError('service_unavailable', err);
     }
     console.log('Retrying once after connection loss');
   }

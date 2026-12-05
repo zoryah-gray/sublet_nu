@@ -46,7 +46,7 @@ describe('ApiStack', () => {
   });
 
   it('reserves 10 concurrent executions for UsersFn (one DB connection each)', () => {
-    api.hasResourceProperties('AWS::Lambda::Function', { ReservedConcurrentExecutions: 10, Runtime: 'nodejs22.x' });
+    api.hasResourceProperties('AWS::Lambda::Function', { ReservedConcurrentExecutions: 10, Runtime: 'nodejs22.x', Timeout: 15 });
   });
 
   it('grants exactly one rds-db:connect statement, scoped to app_user on this instance', () => {

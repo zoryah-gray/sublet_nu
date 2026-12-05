@@ -26,7 +26,7 @@ function accessClaims(overrides: Record<string, string> = {}): Record<string, st
 
 /** Calls the handler. Output: status, parsed body (never an empty string), raw body and headers. */
 async function call(claims: Record<string, string>): Promise<{ status: number; body: Record<string, string>; raw: string; headers: Record<string, string> }> {
-  const result = (await handler(eventWith(claims))) as { statusCode: number; body: string; headers: Record<string, string> };
+  const result = (await handler(eventWith(claims), { getRemainingTimeInMillis: () => 15_000 })) as { statusCode: number; body: string; headers: Record<string, string> };
   return { status: result.statusCode, body: JSON.parse(result.body), raw: result.body, headers: result.headers };
 }
 
