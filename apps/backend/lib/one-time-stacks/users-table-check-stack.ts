@@ -23,9 +23,9 @@ import { execSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { Construct } from 'constructs';
-import { DB_IAM_USER, DeployEnvironment } from './auth-stack';
-import { DB_NAME } from './data-stack';
-import { functionLogGroup } from './function-log-group';
+import { DB_IAM_USER, DeployEnvironment } from '../auth-stack';
+import { DB_NAME } from '../data-stack';
+import { functionLogGroup } from '../lambda-helpers';
 
 export interface UsersTableCheckStackProps extends cdk.StackProps {
   environment: DeployEnvironment;
@@ -33,8 +33,8 @@ export interface UsersTableCheckStackProps extends cdk.StackProps {
   dbInstance: rds.DatabaseInstance;
 }
 
-const CHECKS_DIR = path.join(__dirname, '../functions/checks');
-const LAYER_DIR = path.join(__dirname, '../functions/layer');
+const CHECKS_DIR = path.join(__dirname, '../../functions/checks');
+const LAYER_DIR = path.join(__dirname, '../../functions/layer');
 const PACKAGING_JUNK = ['**/__pycache__', '**/*.pyc', '**/.DS_Store'];
 
 // Postgres role that owns users (lib/migration-stack.ts uses the same name).

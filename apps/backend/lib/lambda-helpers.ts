@@ -1,4 +1,6 @@
+import * as cdk from 'aws-cdk-lib';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
+import * as logs from 'aws-cdk-lib/aws-logs';
 import { Construct } from 'constructs';
 import { execSync } from 'child_process';
 import * as fs from 'fs';
@@ -54,4 +56,17 @@ export function pythonFunctionCode(functionDir: string, handlerFile: string): la
       },
     },
   });
+}
+
+/**
+ * A Lambda's log group. Retention is always explicit because CloudWatch's default is never-expire (.claude/docs/cost-guardrails.md); deleted with its stack.
+ * Input: `scope` (Construct), `id` (string), `retention` (logs.RetentionDays, default one week)
+ * Returns: `logs.LogGroup`
+ */
+export function functionLogGroup(
+  scope: Construct,
+  id: string,
+  retention: logs.RetentionDays = logs.RetentionDays.ONE_WEEK,
+): logs.LogGroup {
+  return new logs.LogGroup(scope, id, { retention, removalPolicy: cdk.RemovalPolicy.DESTROY });
 }

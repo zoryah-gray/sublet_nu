@@ -1,16 +1,17 @@
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { ApiStack } from '../lib/api-stack';
 import { AuthStack } from '../lib/auth-stack';
-import { BackendStack } from '../lib/backend-stack';
+import { BudgetAlertsStack } from '../lib/budget-alerts-stack';
 import { DataStack } from '../lib/data-stack';
-import { EMAIL_CONFLICT_LOG, MonitoringStack, PROVISIONING_DB_ERROR_LOG } from '../lib/monitoring-stack';
+import { MonitoringStack } from '../lib/monitoring-stack';
+import { EMAIL_CONFLICT_LOG, PROVISIONING_DB_ERROR_LOG } from '../lib/runtime-constants';
 import { TEST_ENV, testApp } from './cdk-test-app';
 
 
 /** Synthesizes Backend, Auth, Api and Monitoring. */
 function synth(): { backend: Template; auth: Template; monitoring: Template } {
   const app = testApp({ alertEmail: 'alerts@example.invalid' });
-  const backend = new BackendStack(app, 'Backend', { env: TEST_ENV });
+  const backend = new BudgetAlertsStack(app, 'Backend', { env: TEST_ENV });
   const data = new DataStack(app, 'Data', { env: TEST_ENV });
   const auth = new AuthStack(app, 'Auth', { env: TEST_ENV, environment: 'dev', vpc: data.vpc, dbInstance: data.dbInstance });
   const api = new ApiStack(app, 'Api', { env: TEST_ENV, vpc: data.vpc, dbInstance: data.dbInstance, userPool: auth.userPool, userPoolClient: auth.userPoolClient });

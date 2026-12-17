@@ -16,8 +16,8 @@ import * as cdk from 'aws-cdk-lib';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as rds from 'aws-cdk-lib/aws-rds';
 import { Construct } from 'constructs';
-import { DeployEnvironment } from './auth-stack';
-import { masterSqlFunction } from './master-sql-function';
+import { DeployEnvironment } from '../auth-stack';
+import { masterSqlFunction } from '../admin-function-helpers';
 
 export interface BootstrapMigratorRoleStackProps extends cdk.StackProps {
   environment: DeployEnvironment;

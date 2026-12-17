@@ -3,7 +3,7 @@
 // timing out. One retry on a fresh connection turns that into a normal response. Lock and
 // statement timeouts are NOT connection loss: they are returned as 503 for the client to retry.
 import { DatabaseError } from 'pg';
-import { CONNECT_TIMEOUT_MS } from '../../db/pool';
+import { CONNECT_TIMEOUT_MS } from '../../lib/runtime-constants';
 import { HttpError } from './http-error';
 
 // admin_shutdown, crash_shutdown, cannot_connect_now; class 08 is "connection exception".

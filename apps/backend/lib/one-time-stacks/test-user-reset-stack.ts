@@ -18,9 +18,9 @@ import { execSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { Construct } from 'constructs';
-import type { DeployEnvironment } from './auth-stack';
-import { DB_NAME } from './data-stack';
-import { functionLogGroup } from './function-log-group';
+import type { DeployEnvironment } from '../auth-stack';
+import { DB_NAME } from '../data-stack';
+import { functionLogGroup } from '../lambda-helpers';
 
 export interface TestUserResetStackProps extends cdk.StackProps {
   environment: DeployEnvironment;
@@ -28,8 +28,8 @@ export interface TestUserResetStackProps extends cdk.StackProps {
   dbInstance: rds.DatabaseInstance;
 }
 
-const CHECKS_DIR = path.join(__dirname, '../functions/checks');
-const LAYER_DIR = path.join(__dirname, '../functions/layer');
+const CHECKS_DIR = path.join(__dirname, '../../functions/checks');
+const LAYER_DIR = path.join(__dirname, '../../functions/layer');
 const PACKAGING_JUNK = ['**/__pycache__', '**/*.pyc', '**/.DS_Store'];
 const HANDLER_FILE = 'users_delete_one.py';
 // Owns users; app_user has no DELETE grant (lib/migration-stack.ts uses the same name).

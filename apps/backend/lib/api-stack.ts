@@ -13,7 +13,8 @@ import * as rds from 'aws-cdk-lib/aws-rds';
 import { Construct } from 'constructs';
 import { DB_IAM_USER } from './auth-stack';
 import { DB_NAME } from './data-stack';
-import { functionLogGroup } from './function-log-group';
+import { functionLogGroup } from './lambda-helpers';
+import { USERS_FN_RESERVED_CONCURRENCY } from './runtime-constants';
 
 export interface ApiStackProps extends cdk.StackProps {
   vpc: ec2.IVpc;
@@ -22,10 +23,6 @@ export interface ApiStackProps extends cdk.StackProps {
   userPoolClient: cognito.IUserPoolClient;
 }
 
-// Each execution environment holds one DB connection (db/pool.ts, max: 1), so this is the
-// most connections UsersFn can hold. Budget: lib/monitoring-stack.ts DB_CONNECTIONS_ALARM (60).
-// Running total of reserved concurrency across VPC Lambdas: UsersFn 10. Add new ones here.
-export const USERS_FN_RESERVED_CONCURRENCY = 10;
 // Gateway must turn excess traffic into 429s BEFORE Lambda's reserved-concurrency limit
 // does, because a throttled Lambda surfaces through HTTP API as a 5xx. So the burst (requests
 // admitted at once) equals the reservation, and the steady rate assumes the worst case: every

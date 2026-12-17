@@ -8,7 +8,7 @@ import * as logs from 'aws-cdk-lib/aws-logs';
 import * as rds from 'aws-cdk-lib/aws-rds';
 import * as sns from 'aws-cdk-lib/aws-sns';
 import { Construct } from 'constructs';
-import { EMAIL_CONFLICT_LOG, PROVISIONING_DB_ERROR_LOG } from './log-strings';
+import { EMAIL_CONFLICT_LOG, PROVISIONING_DB_ERROR_LOG } from './runtime-constants';
 
 export interface MonitoringStackProps extends cdk.StackProps {
   alertsTopic: sns.ITopic;
@@ -34,12 +34,10 @@ const API_5XX_LOW_TRAFFIC_COUNT = 5;
 const DB_CONNECTIONS_ALARM = 60;
 // 10% of the 20 GiB allocated in DataStack.
 const FREE_STORAGE_ALARM_BYTES = 2 * 1024 ** 3;
-// Re-exported so existing importers keep working; the strings live in lib/log-strings.ts.
-export { PROVISIONING_DB_ERROR_LOG, EMAIL_CONFLICT_LOG } from './log-strings';
 
 /**
  * CloudWatch alarms for provisioning, the database, Cognito federation and
- * Lambda throttling. Every alarm notifies the BackendStack alerts topic. Missing
+ * Lambda throttling. Every alarm notifies the BudgetAlertsStack alerts topic. Missing
  * data counts as OK: most of these metrics only report when something happens.
  */
 export class MonitoringStack extends cdk.Stack {

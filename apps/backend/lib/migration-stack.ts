@@ -7,8 +7,8 @@ import * as rds from 'aws-cdk-lib/aws-rds';
 import { Construct } from 'constructs';
 import { DeployEnvironment } from './auth-stack';
 import { DB_NAME } from './data-stack';
-import { functionLogGroup } from './function-log-group';
-import { MIGRATION_FUNCTIONS_RUNTIME, migrationFunctionCode } from './migration-function-code';
+import { MIGRATION_FUNCTIONS_RUNTIME, migrationFunctionCode } from './admin-function-helpers';
+import { functionLogGroup } from './lambda-helpers';
 
 export interface MigrationStackProps extends cdk.StackProps {
   environment: DeployEnvironment;

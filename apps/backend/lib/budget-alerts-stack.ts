@@ -11,7 +11,7 @@ import { Construct } from 'constructs';
  * The stack is designed to be deployed in 
  * the AWS account associated with the SubletNU project.
  */
-export class BackendStack extends cdk.Stack {
+export class BudgetAlertsStack extends cdk.Stack {
   // Also the destination for MonitoringStack's CloudWatch alarms.
   readonly billingAlertsTopic: sns.Topic;
 

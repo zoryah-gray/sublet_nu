@@ -1,7 +1,7 @@
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { AuthStack } from '../lib/auth-stack';
 import { DataStack } from '../lib/data-stack';
-import { UsersTableCheckStack } from '../lib/users-table-check-stack';
+import { UsersTableCheckStack } from '../lib/one-time-stacks/users-table-check-stack';
 import { TEST_ENV, testApp } from './cdk-test-app';
 
 

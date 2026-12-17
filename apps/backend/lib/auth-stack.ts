@@ -12,7 +12,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Construct } from 'constructs';
 import { DB_NAME } from './data-stack';
-import { functionLogGroup } from './function-log-group';
+import { functionLogGroup } from './lambda-helpers';
 
 export type DeployEnvironment = 'dev' | 'prod';
 

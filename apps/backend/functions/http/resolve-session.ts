@@ -8,7 +8,7 @@
 // soft-deleted, and never revives it. So "ensure_user returned an id" does not mean
 // "this user may proceed": folding step 3 into step 2 lets a deleted user through with a 200.
 import { DatabaseError, type Pool } from 'pg';
-import { EMAIL_CONFLICT_LOG, PROVISIONING_DB_ERROR_LOG } from '../../lib/log-strings';
+import { EMAIL_CONFLICT_LOG, PROVISIONING_DB_ERROR_LOG } from '../../lib/runtime-constants';
 import { isConnectionLoss } from './connection-retry';
 import { HttpError } from './http-error';
 import type { AccessClaims } from './require-access-token';

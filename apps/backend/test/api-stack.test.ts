@@ -1,5 +1,6 @@
 import { Match, Template } from 'aws-cdk-lib/assertions';
-import { ApiStack, USERS_FN_RESERVED_CONCURRENCY } from '../lib/api-stack';
+import { ApiStack } from '../lib/api-stack';
+import { USERS_FN_RESERVED_CONCURRENCY } from '../lib/runtime-constants';
 import { AuthStack } from '../lib/auth-stack';
 import { DataStack } from '../lib/data-stack';
 import { TEST_ENV, testApp } from './cdk-test-app';

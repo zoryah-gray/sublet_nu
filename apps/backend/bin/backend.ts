@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 import * as cdk from 'aws-cdk-lib/core';
-import { BackendStack } from '../lib/backend-stack';
+import { BudgetAlertsStack } from '../lib/budget-alerts-stack';
 import { DataStack } from '../lib/data-stack';
 import { AuthStack, DeployEnvironment } from '../lib/auth-stack';
 import { MigrationStack } from '../lib/migration-stack';
-import { BootstrapMigratorRoleStack } from '../lib/bootstrap-migrator-role-stack';
-import { UsersTableCheckStack } from '../lib/users-table-check-stack';
-import { TestUserResetStack } from '../lib/test-user-reset-stack';
+import { BootstrapMigratorRoleStack } from '../lib/one-time-stacks/bootstrap-migrator-role-stack';
+import { UsersTableCheckStack } from '../lib/one-time-stacks/users-table-check-stack';
+import { TestUserResetStack } from '../lib/one-time-stacks/test-user-reset-stack';
 import { ApiStack } from '../lib/api-stack';
 import { MonitoringStack } from '../lib/monitoring-stack';
 import { ReconcileStack } from '../lib/reconcile-stack';
-import { RoleSettingsStack } from '../lib/role-settings-stack';
+import { RoleSettingsStack } from '../lib/one-time-stacks/role-settings-stack';
 
 const app = new cdk.App();
 
@@ -19,7 +19,7 @@ const app = new cdk.App();
 // from the CLI credentials in use.
 const env: cdk.Environment = { account: process.env.CDK_DEFAULT_ACCOUNT, region: 'us-east-2' };
 
-const backend = new BackendStack(app, 'BackendStack', { env });
+const backend = new BudgetAlertsStack(app, 'BackendStack', { env });
 
 // Required, no default: a missing value must not deploy dev settings (gmail
 // sign-ups, localhost callbacks) into the production account.

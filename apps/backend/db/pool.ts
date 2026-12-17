@@ -13,8 +13,8 @@ import { readFileSync } from 'fs';
 import * as path from 'path';
 import { Signer } from '@aws-sdk/rds-signer';
 import { Pool } from 'pg';
+import { CONNECT_TIMEOUT_MS } from '../lib/runtime-constants';
 
-export const CONNECT_TIMEOUT_MS = 4000;
 const IDLE_TIMEOUT_MS = 30_000;
 // Amazon's public RDS root CAs; the bundle step in lib/api-stack.ts copies the file next to the handler.
 const CA_BUNDLE_FILE = 'rds-global-bundle.pem';

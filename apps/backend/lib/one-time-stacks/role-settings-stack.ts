@@ -14,7 +14,7 @@ import * as cdk from 'aws-cdk-lib';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as rds from 'aws-cdk-lib/aws-rds';
 import { Construct } from 'constructs';
-import { masterSqlFunction } from './master-sql-function';
+import { masterSqlFunction } from '../admin-function-helpers';
 
 export interface RoleSettingsStackProps extends cdk.StackProps {
   vpc: ec2.IVpc;
