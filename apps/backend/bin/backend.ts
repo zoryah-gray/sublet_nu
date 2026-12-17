@@ -36,7 +36,7 @@ new MigrationStack(app, `SubletNU-Migration-${environment}`, {
   dbInstance: data.dbInstance,
 });
 
-// ONE-TIME, destroy after use (see lib/bootstrap-migrator-role-stack.ts). Only in
+// ONE-TIME, destroy after use (see lib/one-time-stacks/bootstrap-migrator-role-stack.ts). Only in
 // the app with -c bootstrapMigrator=true, so `cdk deploy --all` (CI) never recreates it.
 if (app.node.tryGetContext('bootstrapMigrator') === 'true') {
   new BootstrapMigratorRoleStack(app, `SubletNU-BootstrapMigratorRole-${environment}`, {
@@ -81,7 +81,7 @@ new ReconcileStack(app, `SubletNU-Reconcile-${environment}`, {
   dbInstance: data.dbInstance,
 });
 
-// ONE-TIME, destroy after use (see lib/role-settings-stack.ts). Only in the app
+// ONE-TIME, destroy after use (see lib/one-time-stacks/role-settings-stack.ts). Only in the app
 // with -c roleSettings=true, so `cdk deploy --all` (CI) never creates it.
 if (app.node.tryGetContext('roleSettings') === 'true') {
   new RoleSettingsStack(app, `SubletNU-RoleSettings-${environment}`, {
@@ -91,7 +91,7 @@ if (app.node.tryGetContext('roleSettings') === 'true') {
   });
 }
 
-// THROWAWAY, destroy after use (see lib/users-table-check-stack.ts). Only in the
+// THROWAWAY, destroy after use (see lib/one-time-stacks/users-table-check-stack.ts). Only in the
 // app with -c usersTableCheck=true, so `cdk deploy --all` (CI) never creates it.
 if (app.node.tryGetContext('usersTableCheck') === 'true') {
   new UsersTableCheckStack(app, `SubletNU-UsersTableCheck-${environment}`, {
@@ -102,7 +102,7 @@ if (app.node.tryGetContext('usersTableCheck') === 'true') {
   });
 }
 
-// THROWAWAY, DEV ONLY, destroy after use (see lib/test-user-reset-stack.ts). Only in
+// THROWAWAY, DEV ONLY, destroy after use (see lib/one-time-stacks/test-user-reset-stack.ts). Only in
 // the app with -c testUserReset=true; the stack itself throws for prod.
 if (app.node.tryGetContext('testUserReset') === 'true') {
   new TestUserResetStack(app, `SubletNU-TestUserReset-${environment}`, {

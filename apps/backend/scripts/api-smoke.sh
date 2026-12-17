@@ -28,7 +28,7 @@ status_of() {
 }
 
 # Prints UsersFn's total Invocations from a fixed start time until now, summing every
-# datapoint (one window, read once: AR-15). Input: start time, ISO 8601 UTC.
+# datapoint (one window, read once). Input: start time, ISO 8601 UTC.
 invocations_since() {
   aws cloudwatch get-metric-statistics --region "$REGION" --namespace AWS/Lambda --metric-name Invocations \
     --dimensions "Name=FunctionName,Value=$FUNCTION_NAME" --statistics Sum --period 60 \
@@ -55,7 +55,7 @@ if [ -n "${FUNCTION_NAME:-}" ]; then
   echo "Waiting 200 s for CloudWatch (it lags 1-3 min) to show whether those three calls reached the Lambda..."
   sleep 200
   total="$(invocations_since "$window_start")"
-  # CloudWatch prints floats ("3.0") or "None"; bash arithmetic can't, so awk does it (AR-14).
+  # CloudWatch prints floats ("3.0") or "None"; bash arithmetic can't, so awk does it.
   count="$(awk -v t="$total" 'BEGIN { if (t == "None") t = 0; printf "%d", t }')"
   check "Gateway-rejected calls invoked UsersFn 0 times" 0 "$count"
 fi

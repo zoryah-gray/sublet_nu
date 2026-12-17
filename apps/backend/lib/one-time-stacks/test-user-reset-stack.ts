@@ -1,13 +1,10 @@
-// ============================================================================
 // THROWAWAY STACK, DEV ONLY. DESTROY AFTER USE.
-// ============================================================================
 // Deploy with -c testUserReset=true, run scripts/reset-test-user.sh <email>, then:
 //   npx cdk destroy SubletNU-TestUserReset-dev -c environment=dev -c testUserReset=true
 // Destroy BEFORE removing this stack from bin/backend.ts: it imports Data stack exports.
 //
 // Self-contained like UsersTableCheckStack (own utils layer copy, own role-name
 // constant), so it never blocks an Auth or Migration deploy.
-// ============================================================================
 
 import * as cdk from 'aws-cdk-lib';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';

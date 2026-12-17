@@ -20,8 +20,10 @@ ROLLBACK_RETRIES = 1
 def set_query_deadline(cur: cursor, context: LambdaContext) -> None:
     """Caps this transaction's statements at the Lambda's remaining time, minus a margin.
 
-    Input: open cursor, Lambda context. app_user's own statement_timeout (5 s)
-    outlasts Cognito's whole trigger budget.
+    app_user's own statement_timeout (5 s) outlasts Cognito's whole trigger budget.
+
+    Input: `cur` (cursor), `context` (LambdaContext)
+    Returns: None
     """
     timeout_ms = max(context.get_remaining_time_in_millis() - DEADLINE_MARGIN_MS, MIN_STATEMENT_TIMEOUT_MS)
     cur.execute("SELECT set_config('statement_timeout', %s, true)", (str(timeout_ms),))
@@ -30,7 +32,8 @@ def set_query_deadline(cur: cursor, context: LambdaContext) -> None:
 def derive_full_name(attributes: dict[str, str]) -> str | None:
     """Full name from Google claims: `name`, else `given_name family_name`.
 
-    Input: Cognito userAttributes. Output: the name, or None if absent.
+    Input: `attributes` (dict[str, str]): Cognito userAttributes
+    Returns: `str | None`: the name, or None if absent
     """
     name = attributes.get('name', '').strip()
     if name:
@@ -44,9 +47,9 @@ def derive_full_name(attributes: dict[str, str]) -> str | None:
 def describe_conflict_owner(conn: connection, email: str, context: LambdaContext) -> str:
     """Which row already holds this email: its sub and whether it's soft-deleted, never the email.
 
-    Input: connection (previous transaction rolled back), email, Lambda context.
-    Output: "conflicting_sub=<sub> old_row_deleted=<true|false>", "conflicting_sub=none"
-    if the row is gone, or "conflicting_sub=unknown" if the lookup itself fails.
+    Input: `conn` (connection): previous transaction rolled back, `email` (str), `context` (LambdaContext)
+    Returns: `str`: "conflicting_sub=<sub> old_row_deleted=<true|false>", "conflicting_sub=none"
+    if the row is gone, or "conflicting_sub=unknown" if the lookup itself fails
     """
     try:
         with conn:
@@ -64,10 +67,11 @@ def describe_conflict_owner(conn: connection, email: str, context: LambdaContext
 def run_ensure_user(conn: connection, sub: str, email: str, full_name: str | None, context: LambdaContext) -> None:
     """Runs ensure_user in its own transaction, retried once after a deadlock or serialization failure.
 
-    Input: open connection, the user's sub, email and full name, Lambda context.
-    Postgres aborts the whole transaction for those two errors, so the retry has to
-    be a new transaction here; ensure_user can't catch them itself. Skipped when the
-    deadline couldn't fit another attempt. Raises the last error otherwise.
+    Postgres aborts the whole transaction for those two errors, so the retry has to be a new
+    transaction here; ensure_user can't catch them itself. Skipped when the deadline can't fit another attempt.
+
+    Input: `conn` (connection), `sub` (str), `email` (str), `full_name` (str | None), `context` (LambdaContext)
+    Returns: None. Raises the last error otherwise
     """
     for attempt in range(ROLLBACK_RETRIES + 1):
         try:
@@ -86,9 +90,11 @@ def run_ensure_user(conn: connection, sub: str, email: str, full_name: str | Non
 def lambda_handler(event: dict, context: LambdaContext) -> dict:
     """Creates the users row for PostConfirmation_ConfirmSignUp events.
 
-    Input: Cognito trigger event, Lambda context. Output: the same event.
-    Transient DB errors return the event (sign-in proceeds; reconciliation repairs
-    the missing row). Anything else raises GENERIC_FAILURE, which blocks sign-in.
+    Transient DB errors return the event (sign-in proceeds; reconciliation repairs the missing row).
+    Anything else raises GENERIC_FAILURE, which blocks sign-in.
+
+    Input: `event` (dict): Cognito trigger event, `context` (LambdaContext)
+    Returns: `dict`: the same event
     """
     if event.get('triggerSource') != 'PostConfirmation_ConfirmSignUp':
         return event

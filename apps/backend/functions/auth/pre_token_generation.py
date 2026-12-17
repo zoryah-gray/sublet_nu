@@ -11,7 +11,11 @@ MAX_NAME_LENGTH = 200
 def derive_full_name(attributes: dict[str, str]) -> str | None:
     """Full name from Google claims: `name`, else `given_name family_name`.
 
-    Input: Cognito userAttributes. Output: the name, or None if absent.
+    Duplicate of post_confirmation.derive_full_name: this Lambda ships as one file with no layer or
+    psycopg2, so it can't import it. test_pre_token_generation.py asserts the two agree.
+
+    Input: `attributes` (dict[str, str]): Cognito userAttributes
+    Returns: `str | None`: the name, or None if absent
     """
     name = attributes.get('name', '').strip()
     if name:
@@ -25,12 +29,13 @@ def derive_full_name(attributes: dict[str, str]) -> str | None:
 def lambda_handler(event: dict, context: object) -> dict:
     """Adds `email` and `name` to the access token's claims.
 
-    Input: Cognito trigger event, Lambda context. Output: the same event with
-    response.claimsAndScopeOverrideDetails set. A missing or unverified email adds nothing (never
-    an empty or invented one), so the API rejects the token instead of provisioning a row from an
-    address nobody proved they own. pre_sign_up.py checks email_verified at sign-up only;
-    federated attributes re-sync from Google on later sign-ins, so it is checked here too.
-    The domain rule is not repeated: ensure_user() refuses a domain with no campus.
+    A missing or unverified email adds nothing, so the API rejects the token instead of provisioning a row
+    from an address nobody proved they own. pre_sign_up.py checks email_verified at sign-up only, and
+    federated attributes re-sync from Google later, so it is checked here too. The domain rule is not
+    repeated: ensure_user() refuses a domain with no campus.
+
+    Input: `event` (dict): Cognito trigger event, `context` (object)
+    Returns: `dict`: the same event with response.claimsAndScopeOverrideDetails set
     """
     attributes = event['request'].get('userAttributes', {})
     claims: dict[str, str] = {}
@@ -44,6 +49,4 @@ def lambda_handler(event: dict, context: object) -> dict:
         event['response']['claimsAndScopeOverrideDetails'] = {
             'accessTokenGeneration': {'claimsToAddOrOverride': claims},
         }
-    # Keys only; the values are PII.
-    # print(f"PreTokenGeneration added claims: {sorted(claims.keys())}")
     return event

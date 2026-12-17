@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Compares Cognito users with active users rows and lists the mismatches by Cognito
 # sub. A Cognito user with no row is a missed provisioning (PostConfirmation failed
-# and Cognito kept the user). Once the API's ensure-user healing exists (HANDOFF 2),
-# this only catches users who signed in and never made an API call afterwards.
+# and Cognito kept the user). With the API's ensure-user healing in place, this only catches users who signed in and
+# never made an API call afterwards.
 # Never prints emails or names. Works with macOS bash 3.2.
 #
 # Usage: scripts/reconcile-users.sh [--counts-only] <dev|prod>

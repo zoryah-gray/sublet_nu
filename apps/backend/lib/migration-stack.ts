@@ -17,7 +17,7 @@ export interface MigrationStackProps extends cdk.StackProps {
 }
 
 // Postgres role the runner logs in as. Created once by the bootstrap stack
-// (lib/bootstrap-migrator-role-stack.ts); CREATE on schema public only.
+// (lib/one-time-stacks/bootstrap-migrator-role-stack.ts); CREATE on schema public only.
 const DB_MIGRATOR_USER = 'migrator_role';
 
 /**

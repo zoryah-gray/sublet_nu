@@ -15,19 +15,23 @@ export const MIGRATION_FUNCTIONS_RUNTIME = lambda.Runtime.NODEJS_24_X;
 
 const FUNCTION_DIR = path.join(__dirname, '../db/admin');
 const MIGRATIONS_DIR = path.join(__dirname, '../db/migrations');
-// Same public RDS CA bundle the Python layer uses for verify-full.
+// The public RDS CA bundle the Python layer also uses for verify-full.
 const CA_BUNDLE = path.join(__dirname, '../functions/layer/python/rds-global-bundle.pem');
 
 const SHARED_FILES = ['package.json', 'package-lock.json', 'db-connection.mjs'];
 
-/** Migration files only (node-pg-migrate's own filter skips dotfiles too). */
+/**
+ * Migration files only (node-pg-migrate's own filter skips dotfiles too).
+ * Returns: `string[]`: sorted file names
+ */
 function migrationFiles(): string[] {
   return fs.readdirSync(MIGRATIONS_DIR).filter((name) => /^\d+_.+\.mjs$/.test(name)).sort();
 }
 
 /**
- * Hash of everything that ends up in the zip, so a changed migration or
- * dependency always produces a new asset (the source dir alone misses db/migrations).
+ * Hash of everything that ends up in the zip, so a changed migration or dependency always produces a new asset (the source dir alone misses db/migrations).
+ * Input: `handlerFile` (string), `includeMigrations` (boolean)
+ * Returns: `string`: sha256 hex
  */
 function contentHash(handlerFile: string, includeMigrations: boolean): string {
   const hash = crypto.createHash('sha256');
@@ -42,10 +46,9 @@ function contentHash(handlerFile: string, includeMigrations: boolean): string {
 }
 
 /**
- * Lambda code for a handler in db/admin: the handler, db-connection.mjs,
- * the RDS CA bundle, production npm dependencies (npm ci from the committed
- * lockfile) and, for the runner, a copy of db/migrations.
- * Input: handler file name, whether to bundle migrations. Output: lambda.Code.
+ * Lambda code for a handler in db/admin: the handler, db-connection.mjs, the RDS CA bundle, production dependencies (npm ci from the lockfile) and, for the runner, a copy of db/migrations.
+ * Input: `handlerFile` (string), `includeMigrations` (boolean)
+ * Returns: `lambda.Code`
  */
 export function migrationFunctionCode(handlerFile: string, includeMigrations: boolean): lambda.Code {
   const copyInto = (outputDir: string): void => {
@@ -106,10 +109,9 @@ export interface MasterSqlFunctionProps {
 }
 
 /**
- * A Lambda that logs in as the RDS master user, for one-time stacks only
- * (bootstrap, role settings). Adds a Secrets Manager endpoint, because the
- * isolated subnets have no route to the API. Input: scope (the stack), props.
- * Output: the function. Throws if the instance has no generated master secret.
+ * A Lambda that logs in as the RDS master user, for one-time stacks only. Adds a Secrets Manager endpoint because the isolated subnets have no route to the API. Throws if the instance has no generated master secret.
+ * Input: `scope` (Construct, the stack), `props` (MasterSqlFunctionProps)
+ * Returns: `lambda.Function`
  */
 export function masterSqlFunction(scope: Construct, props: MasterSqlFunctionProps): lambda.Function {
   const { functionId, handlerFile, vpc, dbInstance } = props;

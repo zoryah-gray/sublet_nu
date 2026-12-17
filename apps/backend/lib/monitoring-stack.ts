@@ -26,8 +26,7 @@ const METRIC_NAMESPACE = 'SubletNU';
 const FIVE_MINUTES = cdk.Duration.minutes(5);
 // Percent of API requests answered 5xx, over one period, above which the API alarm fires.
 const API_5XX_PERCENT_ALARM = 1;
-// Below this many requests a percentage is noise (one 503 in 4 requests is 25%), so only an
-// absolute count of 5xx fires the alarm there (ADVERSARIAL_REVIEW.md AR-17).
+// Below this many requests a percentage is noise (one 503 in 4 requests is 25%), so only an absolute count of 5xx fires the alarm there.
 const API_5XX_MIN_REQUESTS = 20;
 const API_5XX_LOW_TRAFFIC_COUNT = 5;
 // t4g.micro allows roughly 80-110 connections (RDS formula); 60 is the audit's connection budget.
@@ -35,11 +34,7 @@ const DB_CONNECTIONS_ALARM = 60;
 // 10% of the 20 GiB allocated in DataStack.
 const FREE_STORAGE_ALARM_BYTES = 2 * 1024 ** 3;
 
-/**
- * CloudWatch alarms for provisioning, the database, Cognito federation and
- * Lambda throttling. Every alarm notifies the BudgetAlertsStack alerts topic. Missing
- * data counts as OK: most of these metrics only report when something happens.
- */
+/** CloudWatch alarms for provisioning, the database, Cognito, Lambda throttling and the API. Every alarm notifies the BudgetAlertsStack alerts topic; missing data counts as OK because most metrics only report when something happens. */
 export class MonitoringStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props: MonitoringStackProps) {
     super(scope, id, props);
@@ -49,7 +44,7 @@ export class MonitoringStack extends cdk.Stack {
 
     const notify = new cloudwatchActions.SnsAction(alertsTopic);
 
-    /** Creates an alarm that notifies the topic. Input: construct id, alarm props. */
+    // Creates an alarm that notifies the topic.
     const alarm = (alarmId: string, alarmProps: cloudwatch.AlarmProps): void => {
       new cloudwatch.Alarm(this, alarmId, {
         treatMissingData: cloudwatch.TreatMissingData.NOT_BREACHING,
@@ -57,10 +52,7 @@ export class MonitoringStack extends cdk.Stack {
       }).addAlarmAction(notify);
     };
 
-    /**
-     * Counts log lines containing a literal string. Input: construct id, metric name, text, log group.
-     * Output: 5-minute sum. Filters on different log groups that share a metric name feed one metric.
-     */
+    // 5-minute sum of log lines containing a literal string; filters on different log groups that share a metric name feed one metric.
     const logCount = (filterId: string, metricName: string, text: string, logGroup: logs.ILogGroup = provisionUserLogGroup): cloudwatch.IMetric => {
       new logs.MetricFilter(this, filterId, {
         logGroup,
@@ -122,8 +114,7 @@ export class MonitoringStack extends cdk.Stack {
       evaluationPeriods: 1,
     });
 
-    // Runs on every sign-in AND token refresh: if it fails, Cognito fails both, and users are
-    // locked out once their access token expires (ADVERSARIAL_REVIEW.md AR-3).
+    // Runs on every sign-in and token refresh: if it fails, Cognito fails both and users are locked out once their access token expires.
     alarm('PreTokenGenerationErrors', {
       alarmDescription: 'The Pre Token Generation trigger failed, so sign-ins and token refreshes are failing.',
       metric: preTokenGenerationFn.metricErrors({ statistic: 'Sum', period: FIVE_MINUTES }),

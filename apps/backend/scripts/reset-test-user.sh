@@ -5,7 +5,7 @@
 # Safe to rerun. Dev only: stack names are fixed to -dev. Works with macOS bash 3.2.
 #
 # Usage: scripts/reset-test-user.sh [--yes] <email>
-# Needs SubletNU-TestUserReset-dev deployed (lib/test-user-reset-stack.ts) and AWS CLI credentials.
+# Needs SubletNU-TestUserReset-dev deployed (lib/one-time-stacks/test-user-reset-stack.ts) and AWS CLI credentials.
 set -euo pipefail
 # No filename expansion anywhere; ASCII-only character ranges and lowercasing.
 set -f

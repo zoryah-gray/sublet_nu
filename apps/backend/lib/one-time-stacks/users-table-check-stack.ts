@@ -1,6 +1,4 @@
-// ============================================================================
 // THROWAWAY STACK. DESTROY AFTER USE.
-// ============================================================================
 // Deploy only with -c usersTableCheck=true, invoke UsersTableCheckFn (read the
 // rows in the response) or UsersTableResetFn (empties users) from the Lambda
 // console's Test button, then:
@@ -12,7 +10,6 @@
 // own role-name constant), so it never blocks a routine deploy of either.
 //
 // The response contains real PII (email, full_name); the function never logs it.
-// ============================================================================
 
 import * as cdk from 'aws-cdk-lib';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';

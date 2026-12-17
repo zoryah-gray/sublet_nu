@@ -1,6 +1,4 @@
-// ============================================================================
 // ONE-TIME STACK. DESTROY AFTER USE.
-// ============================================================================
 // Deploy once (only with -c bootstrapMigrator=true), invoke BootstrapMigratorRoleFn
 // once from the Lambda console's Test button, confirm app_user and migrator_role
 // exist, then:
@@ -10,7 +8,6 @@
 //
 // While it exists, this is the only thing in the account that can read the RDS
 // master password, and its Secrets Manager endpoint costs ~$0.01/hour.
-// ============================================================================
 
 import * as cdk from 'aws-cdk-lib';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';

@@ -1,6 +1,5 @@
-// The one error type API handlers throw for an outcome the caller should see, and the
-// one place that turns it (or anything unexpected) into an HTTP response. Bodies carry
-// a short machine-readable code only: never a message, email or driver text.
+// The one error type handlers throw for an outcome the caller should see, and the one place that turns it (or anything
+// unexpected) into a response. Bodies carry a short machine-readable code only, never a message, email or driver text.
 import type { APIGatewayProxyStructuredResultV2 } from 'aws-lambda';
 
 const SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS = 1;
@@ -18,7 +17,7 @@ const STATUS_BY_CODE: Record<ErrorCode, number> = {
 export class HttpError extends Error {
   readonly code: ErrorCode;
 
-  /** Input: the error code, which fixes the HTTP status; the error that caused it, if any (never sent to the client). */
+  // `cause` is never sent to the client.
   constructor(code: ErrorCode, cause?: unknown) {
     super(code, { cause });
     this.code = code;
@@ -26,8 +25,9 @@ export class HttpError extends Error {
 }
 
 /**
- * Builds a JSON response. Input: status, body object, extra headers. Output: API Gateway v2 result.
- * no-store on every response: bodies can carry PII and must never be kept by a cache (ADVERSARIAL_REVIEW.md AR-5).
+ * Builds a JSON response. Sends no-store on every response: bodies can carry PII and must never be cached.
+ * Input: `statusCode` (number), `body` (object), `headers` (Record<string, string>, optional)
+ * Returns: `APIGatewayProxyStructuredResultV2`
  */
 export function jsonResponse(
   statusCode: number,
@@ -38,8 +38,9 @@ export function jsonResponse(
 }
 
 /**
- * Maps a thrown value to a response. Input: anything thrown by a handler.
- * Output: the HttpError's status and code; any other error is a 500 and only its type is logged.
+ * Maps a thrown value to a response; any non-HttpError is a 500 and only its type is logged.
+ * Input: `err` (unknown)
+ * Returns: `APIGatewayProxyStructuredResultV2`: the HttpError's status and code
  */
 export function errorResponse(err: unknown): APIGatewayProxyStructuredResultV2 {
   if (err instanceof HttpError) {

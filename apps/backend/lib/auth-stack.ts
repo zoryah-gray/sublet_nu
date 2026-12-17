@@ -12,7 +12,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Construct } from 'constructs';
 import { DB_NAME } from './data-stack';
-import { functionLogGroup } from './lambda-helpers';
+import { functionLogGroup, PACKAGING_JUNK } from './lambda-helpers';
 
 export type DeployEnvironment = 'dev' | 'prod';
 
@@ -23,11 +23,9 @@ export interface AuthStackProps extends cdk.StackProps {
 }
 
 // Postgres role the provisioning Lambda logs in as. Created once by the bootstrap
-// stack (lib/bootstrap-migrator-role-stack.ts); its users grant comes from a migration.
+// stack (lib/one-time-stacks/bootstrap-migrator-role-stack.ts); its users grant comes from a migration.
 export const DB_IAM_USER = 'app_user';
 
-// Local test runs and Finder leave these in functions/; they must not ship to Lambda.
-const PACKAGING_JUNK = ['**/__pycache__', '**/*.pyc', '**/.DS_Store'];
 
 // Cognito only accepts plain http for localhost. Both point at the frontend's
 // callback Route Handler, which exchanges the code for tokens and then redirects to /browse.
@@ -36,11 +34,7 @@ const APP_ORIGINS: Record<DeployEnvironment, string> = {
   prod: 'https://sublet-nu.vercel.app',
 };
 
-/**
- * Cognito user pool with Google as the only identity provider (Authorization
- * Code + PKCE), plus its two triggers: PreSignUp (domain gate) and
- * PostConfirmation (creates the users row in RDS).
- */
+/** Cognito user pool with Google as the only identity provider (Authorization Code + PKCE) and its triggers: PreSignUp (domain gate), PostConfirmation (creates the users row), PreTokenGeneration (email/name claims). */
 export class AuthStack extends cdk.Stack {
   readonly utilsLayer: lambda.ILayerVersion;
   // Read by MonitoringStack for alarms and log metric filters.
@@ -143,12 +137,11 @@ export class AuthStack extends cdk.Stack {
       // Cognito abandons a trigger after 5 s regardless of the Lambda timeout.
       timeout: cdk.Duration.seconds(5),
       environment: {
-        DB_HOST: dbInstance.dbInstanceEndpointAddress, // switch back to proxy.endpoint when proxy is configured
+        DB_HOST: dbInstance.dbInstanceEndpointAddress,
         DB_PORT: dbInstance.dbInstanceEndpointPort,
         DB_USER: DB_IAM_USER,
         DB_NAME: DB_NAME,
-        // Cognito's 5 s covers init (~0.4 s cold), token signing and the insert; 4 s is the most
-        // the connection can have. A 3 s cold connect timed out on 11/29/26.
+        // Cognito's 5 s covers init (~0.4 s cold), token signing and the insert, so the connection gets at most 4 s; 3 s timed out on a cold connect.
         DB_CONNECT_TIMEOUT: '4',
       },
       logGroup: this.provisionUserLogGroup,

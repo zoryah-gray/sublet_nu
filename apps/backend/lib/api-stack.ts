@@ -23,22 +23,16 @@ export interface ApiStackProps extends cdk.StackProps {
   userPoolClient: cognito.IUserPoolClient;
 }
 
-// Gateway must turn excess traffic into 429s BEFORE Lambda's reserved-concurrency limit
-// does, because a throttled Lambda surfaces through HTTP API as a 5xx. So the burst (requests
-// admitted at once) equals the reservation, and the steady rate assumes the worst case: every
-// environment cold, ~1 s a request (VPC, TLS, IAM token) -> reservation / 1 s. Derived, so
-// raising the reservation raises both (ADVERSARIAL_REVIEW.md AR-13; AR-9 measures it deployed).
+// Gateway must return 429s before Lambda's reserved-concurrency limit does, because a throttled Lambda surfaces through
+// HTTP API as a 5xx. So the burst equals the reservation, and the steady rate assumes every environment cold at ~1 s a
+// request (VPC, TLS, IAM token): reservation / 1 s. Derived, so raising the reservation raises both.
 const COLD_REQUEST_SECONDS = 1;
 const STAGE_THROTTLE_BURST_LIMIT = USERS_FN_RESERVED_CONCURRENCY;
 const STAGE_THROTTLE_RATE_LIMIT = USERS_FN_RESERVED_CONCURRENCY / COLD_REQUEST_SECONDS;
-// Amazon's public RDS root CAs; lives with the Python layer, copied into the bundle below.
+// Amazon's public RDS root CAs; shared with the Python layer, copied into the bundle below.
 const CA_BUNDLE_PATH = 'apps/backend/functions/layer/python/rds-global-bundle.pem';
 
-/**
- * The HTTP API in front of the TypeScript data Lambdas. One JWT authorizer on the whole API
- * (Cognito pool, web client), a throttled default stage, and GET /users/me.
- * A separate stack from AuthStack so API changes never touch the deletion-protected pool.
- */
+/** The HTTP API in front of the TypeScript data Lambdas: one JWT authorizer on the whole API, a throttled default stage, and GET /users/me. Separate from AuthStack so API changes never touch the deletion-protected pool. */
 export class ApiStack extends cdk.Stack {
   readonly httpApi: apigwv2.HttpApi;
   readonly usersFn: lambda.IFunction;
@@ -51,10 +45,8 @@ export class ApiStack extends cdk.Stack {
 
     cdk.Tags.of(this).add('Project', 'SubletNU');
 
-    // Native JWT authorizer: Gateway verifies signature, issuer, expiry and client with no
-    // Lambda of ours. Attached as defaultAuthorizer, so a route added later is protected
-    // unless it explicitly opts out. It can't tell an ID token from an access token (the
-    // access token has client_id, not aud); functions/http/require-access-token.ts does.
+    // Native JWT authorizer (no Lambda of ours), attached as the default so a later route is protected unless it opts out.
+    // It can't tell an ID token from an access token (access tokens have client_id, not aud); require-access-token.ts does.
     const authorizer = new HttpJwtAuthorizer('CognitoJwt', `https://cognito-idp.${this.region}.amazonaws.com/${userPool.userPoolId}`, {
       jwtAudience: [userPoolClient.userPoolClientId],
     });
@@ -82,7 +74,7 @@ export class ApiStack extends cdk.Stack {
       allowAllOutbound: false,
       // CPU scales with memory; the cold connect (TLS + IAM token signing) is CPU-bound.
       memorySize: 512,
-      // A failed first attempt (4 s connect) plus a full retry (4 s connect + 5 s statement) fits (AR-16).
+      // Fits a failed first attempt (4 s connect) plus a full retry (4 s connect + 5 s statement).
       timeout: cdk.Duration.seconds(15),
       reservedConcurrentExecutions: USERS_FN_RESERVED_CONCURRENCY,
       environment: {

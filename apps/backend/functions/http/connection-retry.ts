@@ -1,7 +1,6 @@
-// Connection loss (ADVERSARIAL_REVIEW.md AR-1): a warm container's pooled connection can be
-// dead on arrival after an RDS reboot, maintenance, failover or a frozen container's socket
-// timing out. One retry on a fresh connection turns that into a normal response. Lock and
-// statement timeouts are NOT connection loss: they are returned as 503 for the client to retry.
+// A warm container's pooled connection can be dead on arrival after an RDS reboot, maintenance, failover or a frozen
+// container's socket timing out; one retry on a fresh connection turns that into a normal response. Lock and statement
+// timeouts are not connection loss: they return 503 for the client to retry.
 import { DatabaseError } from 'pg';
 import { CONNECT_TIMEOUT_MS } from '../../lib/runtime-constants';
 import { HttpError } from './http-error';
@@ -14,11 +13,14 @@ const NETWORK_ERROR_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 
 const NETWORK_ERROR_MESSAGES = ['timeout exceeded when trying to connect', 'Connection terminated', 'Client has encountered a connection error'];
 // app_user's role-level statement_timeout on RDS.
 const STATEMENT_TIMEOUT_MS = 5000;
-// A retry is only started if a whole worst-case attempt (connect, then one statement at its
-// timeout) still fits before Lambda kills the invocation (ADVERSARIAL_REVIEW.md AR-16).
+// A retry only starts if a whole worst-case attempt (connect, then one statement at its timeout) still fits before Lambda kills the invocation.
 export const RETRY_MIN_REMAINING_MS = CONNECT_TIMEOUT_MS + STATEMENT_TIMEOUT_MS;
 
-/** Whether an error means the connection is gone (worth one retry on a new one). Input: anything thrown. */
+/**
+ * Whether an error means the connection is gone (worth one retry on a new one).
+ * Input: `err` (unknown)
+ * Returns: `boolean`
+ */
 export function isConnectionLoss(err: unknown): boolean {
   if (err instanceof HttpError) {
     return isConnectionLoss(err.cause);
@@ -35,11 +37,9 @@ export function isConnectionLoss(err: unknown): boolean {
 }
 
 /**
- * Runs a handler's database section, and once more if the first attempt lost its connection.
- * Input: the work (it must be safe to repeat: reads, ensure_user); the Lambda's remaining time.
- * Output: its result. Connection loss with too little time left for a full retry, or a
- * second connection loss, becomes HttpError('service_unavailable'), a typed 503 the client
- * can retry, rather than Lambda's own timeout. Anything else is rethrown as is.
+ * Runs a handler's database section, and once more if the first attempt lost its connection. Too little time left, or a second loss, becomes HttpError('service_unavailable') (a retryable 503) instead of Lambda's timeout.
+ * Input: `work` (() => Promise<T>, safe to repeat: reads, ensure_user), `remainingMs` (() => number)
+ * Returns: `Promise<T>`: the work's result; other errors are rethrown as is
  */
 export async function withConnectionRetry<T>(work: () => Promise<T>, remainingMs: () => number): Promise<T> {
   try {

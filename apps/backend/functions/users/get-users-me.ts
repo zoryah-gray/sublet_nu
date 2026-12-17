@@ -1,5 +1,4 @@
-// GET /users/me: the caller's own users row. The caller is whoever the access token says;
-// there is no path or query parameter that could pick another user.
+// GET /users/me: the caller's own users row. The caller is whoever the access token says; no path or query parameter can pick another user.
 import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyStructuredResultV2, Context } from 'aws-lambda';
 import type { Pool } from 'pg';
 import type { User } from '@sublet-nu/shared/types';
@@ -10,8 +9,9 @@ import { requireAccessToken } from '../http/require-access-token';
 import { resolveSession } from '../http/resolve-session';
 
 /**
- * Reads the caller's row by the id resolveSession returned (scoped in SQL, never by a request field).
- * Input: pool, users.id. Output: the row; a row deleted since the session check is a 403.
+ * Reads the caller's row by the id resolveSession returned (scoped in SQL, never by a request field). A row deleted since the session check is a 403.
+ * Input: `pool` (Pool), `userId` (string)
+ * Returns: `Promise<User>`
  */
 async function readOwnUser(pool: Pool, userId: string): Promise<User> {
   const result = await pool.query<User>(
@@ -24,7 +24,11 @@ async function readOwnUser(pool: Pool, userId: string): Promise<User> {
   return result.rows[0];
 }
 
-/** Lambda entry point. Input: API Gateway v2 event, Lambda context. Output: 200 with the caller's user, or the mapped error. */
+/**
+ * Lambda entry point.
+ * Input: `event` (APIGatewayProxyEventV2WithJWTAuthorizer), `context` (Pick<Context, 'getRemainingTimeInMillis'>)
+ * Returns: `Promise<APIGatewayProxyStructuredResultV2>`: 200 with the caller's `User`, or the mapped error
+ */
 export async function handler(
   event: APIGatewayProxyEventV2WithJWTAuthorizer,
   context: Pick<Context, 'getRemainingTimeInMillis'>,

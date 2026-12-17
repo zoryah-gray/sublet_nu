@@ -1,6 +1,4 @@
-// ============================================================================
 // ONE-TIME STACK. DESTROY AFTER USE.
-// ============================================================================
 // Deploy (only with -c roleSettings=true), invoke RoleSettingsFn once, check the
 // returned settings, then:
 //   npx cdk destroy SubletNU-RoleSettings-<env> -c environment=<env> -c roleSettings=true
@@ -8,7 +6,6 @@
 //
 // While it exists, this is the only thing in the account that can read the RDS
 // master password, and its Secrets Manager endpoint costs ~$0.01/hour.
-// ============================================================================
 
 import * as cdk from 'aws-cdk-lib';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';

@@ -1,12 +1,6 @@
-// Every route handler calls resolveSession(pool, claims) right after requireAccessToken.
-//
-// Three steps, deliberately NOT collapsed into one:
-//   1. fast path: look the sub up (one indexed read, the normal case);
-//   2. on a miss, ensure_user() creates the row (a failed PostConfirmation heals here);
-//   3. a separate deleted_at check before proceeding.
-// ensure_user() returns the id of an existing row for a sub whether or not it is
-// soft-deleted, and never revives it. So "ensure_user returned an id" does not mean
-// "this user may proceed": folding step 3 into step 2 lets a deleted user through with a 200.
+// Three steps, deliberately not collapsed: (1) fast-path lookup by sub; (2) on a miss, ensure_user() creates the row
+// (a failed PostConfirmation heals here); (3) a separate deleted_at check. ensure_user() returns the id of an existing
+// row whether or not it is soft-deleted and never revives it, so folding step 3 into step 2 lets a deleted user through.
 import { DatabaseError, type Pool } from 'pg';
 import { EMAIL_CONFLICT_LOG, PROVISIONING_DB_ERROR_LOG } from '../../lib/runtime-constants';
 import { isConnectionLoss } from './connection-retry';
@@ -15,22 +9,20 @@ import type { AccessClaims } from './require-access-token';
 
 const EMAIL_CONSTRAINT = 'users_email_key';
 const DISPLAY_NAME_CONSTRAINT = 'users_display_name_key';
-// ensure_user raises SNU01 when no campus matches the email domain.
+// Raised by ensure_user when no campus matches the email domain.
 const NO_CAMPUS_SQLSTATE = 'SNU01';
-// deadlock, serialization failure, lock_timeout, statement_timeout: contention, so the caller retries.
+// Contention (deadlock, serialization failure, lock_timeout, statement_timeout): the caller retries.
 const TRANSIENT_SQLSTATES = new Set(['40P01', '40001', '55P03', '57014']);
 const UNIQUE_VIOLATION_SQLSTATE = '23505';
 
-// All this module needs from the pool, so tests can wrap it to record the SQL it runs.
+// All this module needs from the pool, so tests can wrap it to record the SQL.
 export type Queryable = Pick<Pool, 'query'>;
 
 /**
- * Finds or creates the caller's users row, and refuses a soft-deleted account.
- * Input: the shared pool, the verified claims. Output: users.id.
- * Throws HttpError: 403 (deleted, or no campus for the email domain), 409 account_conflict,
- * 503 (contention or connection loss; the cause is kept so withConnectionRetry can retry
- * connection loss), 500 (anything else). Logs ids and error classes,
- * never the email, the name or the driver's message.
+ * Finds or creates the caller's users row and refuses a soft-deleted account. Throws HttpError: 403 (deleted, or no campus), 409 account_conflict, 503 (contention or connection loss, cause kept for the retry), 500.
+ * Logs ids and error classes, never the email, name or driver message.
+ * Input: `pool` (Queryable), `claims` (AccessClaims)
+ * Returns: `Promise<string>`: users.id
  */
 export async function resolveSession(pool: Queryable, claims: AccessClaims): Promise<string> {
   const { sub } = claims;
@@ -50,7 +42,11 @@ export async function resolveSession(pool: Queryable, claims: AccessClaims): Pro
   }
 }
 
-/** Passes the id through unless the account is soft-deleted. Input: users.id, deleted flag. Throws 403. */
+/**
+ * Passes the id through unless the account is soft-deleted (403).
+ * Input: `userId` (string), `isDeleted` (boolean)
+ * Returns: `string`: userId
+ */
 function requireActive(userId: string, isDeleted: boolean): string {
   if (isDeleted) {
     throw new HttpError('forbidden');
@@ -58,7 +54,11 @@ function requireActive(userId: string, isDeleted: boolean): string {
   return userId;
 }
 
-/** Runs ensure_user for a sub with no row yet. Input: pool, claims. Output: users.id; logs the heal. */
+/**
+ * Runs ensure_user for a sub with no row yet and logs the heal.
+ * Input: `pool` (Queryable), `claims` (AccessClaims)
+ * Returns: `Promise<string>`: users.id
+ */
 async function provisionUser(pool: Queryable, claims: AccessClaims): Promise<string> {
   const created = await pool.query<{ id: string }>('SELECT ensure_user($1, $2, $3) AS id', [claims.sub, claims.email, claims.name]);
   console.log(`user-provisioned-by-api sub=${claims.sub}`);
@@ -66,9 +66,9 @@ async function provisionUser(pool: Queryable, claims: AccessClaims): Promise<str
 }
 
 /**
- * Names the row that holds a conflicting email: its sub and whether it is soft-deleted, never the email.
- * Input: pool, email. Output: "conflicting_sub=<sub> old_row_deleted=<bool>", "conflicting_sub=none",
- * or "conflicting_sub=unknown" when the lookup itself fails. Same shape as post_confirmation.py.
+ * Names the row that holds a conflicting email (its sub and whether it is soft-deleted), never the email. Same shape as post_confirmation.py.
+ * Input: `pool` (Queryable), `email` (string)
+ * Returns: `Promise<string>`: "conflicting_sub=<sub> old_row_deleted=<bool>", "conflicting_sub=none", or "conflicting_sub=unknown" when the lookup fails
  */
 async function describeConflictOwner(pool: Queryable, email: string): Promise<string> {
   try {
@@ -87,7 +87,8 @@ async function describeConflictOwner(pool: Queryable, email: string): Promise<st
 
 /**
  * Turns anything thrown during resolution into the HttpError the caller sees, logging the cause.
- * Input: pool, claims, the thrown value. Output: the error to throw.
+ * Input: `pool` (Queryable), `claims` (AccessClaims), `err` (unknown)
+ * Returns: `Promise<HttpError>`
  */
 async function classify(pool: Queryable, claims: AccessClaims, err: unknown): Promise<HttpError> {
   if (err instanceof HttpError) {
@@ -103,7 +104,11 @@ async function classify(pool: Queryable, claims: AccessClaims, err: unknown): Pr
   return new HttpError(transient ? 'service_unavailable' : 'internal_error', err);
 }
 
-/** The Postgres-error half of classify. Input: pool, claims, the DatabaseError. Output: the error to throw. */
+/**
+ * The Postgres-error half of classify.
+ * Input: `pool` (Queryable), `claims` (AccessClaims), `err` (DatabaseError)
+ * Returns: `Promise<HttpError>`
+ */
 async function classifyDatabaseError(pool: Queryable, claims: AccessClaims, err: DatabaseError): Promise<HttpError> {
   const { sub } = claims;
   if (err.code === UNIQUE_VIOLATION_SQLSTATE && err.constraint === EMAIL_CONSTRAINT) {
