@@ -65,14 +65,14 @@ export class ApiStack extends cdk.Stack {
     // No CORS: only Vercel's server calls this, never the browser.
     this.httpApi = new apigwv2.HttpApi(this, 'HttpApi', {
       defaultAuthorizer: authorizer,
+      createDefaultStage: false,
     });
 
-    // HttpStage in this CDK version has no throttle option, so set it on the default stage's CfnStage.
-    const defaultStage = this.httpApi.defaultStage?.node.defaultChild as apigwv2.CfnStage;
-    defaultStage.defaultRouteSettings = {
-      throttlingRateLimit: STAGE_THROTTLE_RATE_LIMIT,
-      throttlingBurstLimit: STAGE_THROTTLE_BURST_LIMIT,
-    };
+    new apigwv2.HttpStage(this, 'DefaultStage', {
+      httpApi: this.httpApi,
+      autoDeploy: true,
+      throttle: { rateLimit: STAGE_THROTTLE_RATE_LIMIT, burstLimit: STAGE_THROTTLE_BURST_LIMIT },
+    });
 
     this.usersLogGroup = functionLogGroup(this, 'UsersFnLogs');
     const usersFn = new NodejsFunction(this, 'UsersFn', {
