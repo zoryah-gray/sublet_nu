@@ -1,6 +1,5 @@
-// ADVERSARIAL_REVIEW.md AR-2: every API handler checks the token first and gets its DB
-// connection only from getPool(). A handler that forgets requireAccessToken is a silent
-// bypass (Gateway accepts a same-pool ID token); one that opens its own Pool breaks the
+// Every API handler checks the token first and gets its DB connection only from getPool(). A handler that forgets
+// requireAccessToken is a silent bypass (Gateway accepts a same-pool ID token); one that opens its own Pool breaks the
 // max: 1 x reserved-concurrency connection budget (db/pool.ts).
 
 import * as fs from 'fs';
@@ -17,7 +16,11 @@ const FUNCTIONS = path.join(BACKEND, 'functions');
 const SHARED_DIR = path.join(FUNCTIONS, 'http');
 const HANDLER_START = /export async function handler\([^)]*\)[^{]*\{\s*try\s*\{\s*const claims = requireAccessToken\(event\);/;
 
-/** Every .ts file under a directory. Input: root. Output: absolute paths. */
+/**
+ * Every .ts file under a directory.
+ * Input: `root` (string)
+ * Returns: `string[]`: absolute paths
+ */
 function tsFiles(root: string): string[] {
   return fs.readdirSync(root, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(root, entry.name);

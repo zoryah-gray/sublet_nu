@@ -9,7 +9,11 @@ function eventWith(claims: Record<string, string> | undefined): APIGatewayProxyE
   return { requestContext: { authorizer: claims && { jwt: { claims, scopes: null } } } } as unknown as APIGatewayProxyEventV2WithJWTAuthorizer;
 }
 
-/** The claims of a valid access token, with overrides. Input: claims to change (undefined removes one). */
+/**
+ * The claims of a valid access token, with overrides.
+ * Input: `overrides` (Record<string, string | undefined>)
+ * Returns: `Record<string, string>`
+ */
 function accessClaims(overrides: Record<string, string | undefined> = {}): Record<string, string> {
   const claims: Record<string, string | undefined> = {
     sub: SUB, token_use: 'access', client_id: 'a'.repeat(26), scope: 'openid profile email', email: 'ag2021@u.northwestern.edu', name: 'Ada Gray', ...overrides,
@@ -33,7 +37,7 @@ describe('requireAccessToken', () => {
     expect(requireAccessToken(eventWith(accessClaims()))).toEqual({ sub: SUB, email: 'ag2021@u.northwestern.edu', name: 'Ada Gray' });
   });
 
-  it('returns the email trimmed, as it was checked (AR-18)', () => {
+  it('returns the email trimmed, as it was checked', () => {
     expect(requireAccessToken(eventWith(accessClaims({ email: '  ag2021@u.northwestern.edu \n' }))).email).toBe('ag2021@u.northwestern.edu');
   });
 

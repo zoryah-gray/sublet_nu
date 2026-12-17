@@ -37,7 +37,7 @@ describe('ApiStack', () => {
     expect(keys).toEqual(['GET /users/me']);
   });
 
-  it('throttles the default stage at or below what UsersFn\'s reservation can run (AR-13)', () => {
+  it('throttles the default stage at or below what UsersFn\'s reservation can run', () => {
     api.hasResourceProperties('AWS::ApiGatewayV2::Stage', {
       StageName: '$default',
       DefaultRouteSettings: { ThrottlingRateLimit: 10, ThrottlingBurstLimit: 10 },

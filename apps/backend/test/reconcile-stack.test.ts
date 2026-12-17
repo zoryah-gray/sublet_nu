@@ -3,7 +3,10 @@ import { DataStack } from '../lib/data-stack';
 import { ReconcileStack } from '../lib/reconcile-stack';
 import { TEST_ENV, statements, testApp } from './cdk-test-app';
 
-/** Synthesizes the Reconcile stack against a DataStack. Output: the Reconcile template. */
+/**
+ * Synthesizes the Reconcile stack against a DataStack.
+ * Returns: `Template`: the Reconcile template
+ */
 function synth(): Template {
   const app = testApp();
   const data = new DataStack(app, 'Data', { env: TEST_ENV });

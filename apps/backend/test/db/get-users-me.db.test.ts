@@ -14,17 +14,29 @@ const DOMAIN = 'handler.test.subletnu.invalid';
 const pool = new Pool({ connectionString: testDatabaseUrl(), max: 2 });
 let logLines: string[] = [];
 
-/** An API Gateway event as delivered after the authorizer passed. Input: the token's claims. */
+/**
+ * An API Gateway event as delivered after the authorizer passed.
+ * Input: `claims` (Record<string, string>)
+ * Returns: `APIGatewayProxyEventV2WithJWTAuthorizer`
+ */
 function eventWith(claims: Record<string, string>): APIGatewayProxyEventV2WithJWTAuthorizer {
   return { requestContext: { authorizer: { jwt: { claims, scopes: null } } } } as unknown as APIGatewayProxyEventV2WithJWTAuthorizer;
 }
 
-/** Claims of an access token for a new sign-in. Input: overrides. */
+/**
+ * Claims of an access token for a new sign-in.
+ * Input: `overrides` (Record<string, string>)
+ * Returns: `Record<string, string>`
+ */
 function accessClaims(overrides: Record<string, string> = {}): Record<string, string> {
   return { sub: randomUUID(), token_use: 'access', email: `h.${uniqueBase()}@${DOMAIN}`, name: 'Ada Gray', ...overrides };
 }
 
-/** Calls the handler. Output: status, parsed body (never an empty string), raw body and headers. */
+/**
+ * Calls the handler.
+ * Input: `claims` (Record<string, string>)
+ * Returns: `Promise<`: status, parsed body (never an empty string), raw body and headers
+ */
 async function call(claims: Record<string, string>): Promise<{ status: number; body: Record<string, string>; raw: string; headers: Record<string, string> }> {
   const result = (await handler(eventWith(claims), { getRemainingTimeInMillis: () => 15_000 })) as { statusCode: number; body: string; headers: Record<string, string> };
   return { status: result.statusCode, body: JSON.parse(result.body), raw: result.body, headers: result.headers };
@@ -73,7 +85,7 @@ describe('GET /users/me handler', () => {
     expect((await call(first)).body.id).toBe(a.body.id);
   });
 
-  it('marks every response no-store, success and error alike (AR-5)', async () => {
+  it('marks every response no-store, success and error alike', async () => {
     expect((await call(accessClaims())).headers['cache-control']).toBe('no-store');
     expect((await call({ ...accessClaims(), token_use: 'id' })).headers['cache-control']).toBe('no-store');
   });
@@ -119,7 +131,7 @@ describe('GET /users/me handler', () => {
     expect(everything).toContain(`conflicting_sub=${owner.sub}`);
   });
 
-  it('a pooled connection the server killed while idle still gives 200 (AR-1), 20 times in a row', async () => {
+  it('a pooled connection the server killed while idle still gives 200, 20 times in a row', async () => {
     const claims = accessClaims();
     const single = new Pool({ connectionString: testDatabaseUrl(), max: 1 });
     single.on('error', () => undefined);

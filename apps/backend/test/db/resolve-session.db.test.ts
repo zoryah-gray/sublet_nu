@@ -13,12 +13,18 @@ const DOMAIN = 'session.test.subletnu.invalid';
 const pool = new Pool({ connectionString: testDatabaseUrl(), max: 2 });
 let logLines: string[] = [];
 
-/** The email and sub of a user that would sign in for the first time. Output: fresh claims. */
+/**
+ * The email and sub of a user that would sign in for the first time.
+ * Returns: fresh claims
+ */
 function newClaims(): { sub: string; email: string; name: string | null } {
   return { sub: randomUUID(), email: `s.${uniqueBase()}@${DOMAIN}`, name: 'Ada Gray' };
 }
 
-/** Wraps the pool, recording each statement's text. Input: an optional hook that may replace a statement's result. */
+/**
+ * Wraps the pool, recording each statement's text.
+ * Input: `skipFirstRead` (inferred)
+ */
 function recording(skipFirstRead = false): { db: Queryable; sql: string[] } {
   const sql: string[] = [];
   const db: Queryable = {
@@ -32,7 +38,11 @@ function recording(skipFirstRead = false): { db: Queryable; sql: string[] } {
   return { db, sql };
 }
 
-/** Inserts a committed users row on the test campus. Input: sub, email, soft-deleted or not. Output: users.id. */
+/**
+ * Inserts a committed users row on the test campus.
+ * Input: `sub` (string), `email` (string), `deleted` (inferred)
+ * Returns: `Promise<string>`: users.id
+ */
 async function insertUser(sub: string, email: string, deleted = false): Promise<string> {
   const { rows } = await pool.query<{ id: string }>(
     `INSERT INTO users (cognito_sub, display_name, email, campus_id, deleted_at)

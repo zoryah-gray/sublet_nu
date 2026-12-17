@@ -59,7 +59,7 @@ describe('MonitoringStack', () => {
     });
   });
 
-  it('alarms on any Pre Token Generation error, on that function only (AR-3)', () => {
+  it('alarms on any Pre Token Generation error, on that function only', () => {
     const errorAlarms = alarms.filter((a) => a.Properties.MetricName === 'Errors');
     expect(errorAlarms).toHaveLength(2);
     const dimensions = JSON.stringify(errorAlarms.map((a) => a.Properties.Dimensions));
@@ -80,7 +80,7 @@ describe('MonitoringStack', () => {
     expect(throttles[0].Properties.Dimensions).toBeUndefined();
   });
 
-  it('alarms when over 1% of API requests are 5xx in 5 minutes, needing a real sample (AR-17)', () => {
+  it('alarms when over 1% of API requests are 5xx in 5 minutes, needing a real sample', () => {
     const [alarm] = alarms.filter((a) => a.Properties.Metrics?.some((m: { Expression?: string }) => m.Expression?.includes('100 *')));
     expect(alarm.Properties.Threshold).toBe(1);
     expect(alarm.Properties.ComparisonOperator).toBe('GreaterThanThreshold');

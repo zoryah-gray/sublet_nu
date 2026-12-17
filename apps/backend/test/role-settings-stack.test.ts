@@ -3,7 +3,10 @@ import { DataStack } from '../lib/data-stack';
 import { RoleSettingsStack } from '../lib/one-time-stacks/role-settings-stack';
 import { TEST_ENV, statements, testApp } from './cdk-test-app';
 
-/** Synthesizes the RoleSettings stack against a DataStack. Output: the RoleSettings template. */
+/**
+ * Synthesizes the RoleSettings stack against a DataStack.
+ * Returns: `Template`: the RoleSettings template
+ */
 function synth(): Template {
   const app = testApp();
   const data = new DataStack(app, 'Data', { env: TEST_ENV });

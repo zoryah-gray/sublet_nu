@@ -3,7 +3,10 @@ import { AuthStack } from '../lib/auth-stack';
 import { DataStack } from '../lib/data-stack';
 import { TEST_ENV, testApp } from './cdk-test-app';
 
-/** Synthesizes the Auth stack with its database dependencies. Output: the Auth template. */
+/**
+ * Synthesizes the Auth stack with its database dependencies.
+ * Returns: `Template`: the Auth template
+ */
 function synthAuth(): Template {
   const app = testApp();
   const data = new DataStack(app, 'Data', { env: TEST_ENV });

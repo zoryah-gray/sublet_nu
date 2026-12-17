@@ -15,15 +15,26 @@ class FakeCursor:
         self.executed: list[tuple] = []
 
     def __enter__(self):
-        """Opens the `with` block. Output: this cursor."""
+        """Opens the `with` block.
+
+        Returns: this cursor
+        """
         return self
 
     def __exit__(self, *exc) -> bool:
-        """Closes the `with` block. Output: False, so errors propagate."""
+        """Closes the `with` block.
+
+        Input: `*exc` (untyped)
+        Returns: `bool`: False, so errors propagate
+        """
         return False
 
     def execute(self, sql: str, params: tuple) -> None:
-        """Records the statement, or raises the configured error. Input: SQL, bound params."""
+        """Records the statement, or raises the configured error.
+
+        Input: `sql` (str), `params` (tuple)
+        Returns: `None`
+        """
         if self.error:
             raise self.error
         self.executed.append((sql, params))
@@ -38,11 +49,18 @@ class FakeConnection:
         self.committed = self.rolled_back = self.closed = False
 
     def __enter__(self):
-        """Opens the transaction. Output: this connection."""
+        """Opens the transaction.
+
+        Returns: this connection
+        """
         return self
 
     def __exit__(self, exc_type, *exc) -> bool:
-        """Commits on success, rolls back on error. Output: False, so errors propagate."""
+        """Commits on success, rolls back on error.
+
+        Input: `exc_type` (untyped), `*exc` (untyped)
+        Returns: `bool`: False, so errors propagate
+        """
         if exc_type:
             self.rolled_back = True
         else:
@@ -50,7 +68,7 @@ class FakeConnection:
         return False
 
     def cursor(self) -> FakeCursor:
-        """Output: the one shared fake cursor."""
+        """Returns: the one shared fake cursor."""
         return self.cur
 
     def close(self) -> None:

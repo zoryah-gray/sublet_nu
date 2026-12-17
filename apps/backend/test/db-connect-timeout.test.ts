@@ -16,7 +16,11 @@ function synth(): { auth: Template; check: Template } {
   return { auth: Template.fromStack(authStack), check: Template.fromStack(checkStack) };
 }
 
-/** DB_CONNECT_TIMEOUT of the function with this handler. Input: template, handler. Output: value or undefined. */
+/**
+ * DB_CONNECT_TIMEOUT of the function with this handler.
+ * Input: `template` (Template), `handler` (string)
+ * Returns: `string | undefined`: value or undefined
+ */
 function connectTimeout(template: Template, handler: string): string | undefined {
   const functions = Object.values(template.findResources('AWS::Lambda::Function', { Properties: { Handler: handler } }));
   expect(functions).toHaveLength(1);

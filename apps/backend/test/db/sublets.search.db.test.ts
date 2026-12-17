@@ -1,14 +1,7 @@
-// searchSublets against a real, migrated Postgres. Same harness as
-// sublets.db.test.ts: every test runs in a transaction that is rolled back.
-//
-// The database may already hold seed rows (seed-browse.sql titles such as
-// "Sunny Studio Near Campus"), so positive assertions look only at the ids a
-// test inserted itself. "Zero rows" is asserted only where it must hold for any
-// data. Titles use the made-up word "zyzzyva" where a test needs a term no seed
-// title contains.
-//
-// Authorization at this layer = only public rows are searchable (test 12).
-// No state-machine column is touched, so there's no illegal transition to test.
+// searchSublets against a real, migrated Postgres; each test runs in a rolled-back transaction.
+// The DB may hold seed rows, so assertions look only at ids a test inserted, and titles use "zyzzyva",
+// a term no seed title contains.
+// Authorization at this layer is only that public rows are searchable (test 12); no state transitions exist.
 
 import { Client, type QueryConfig } from 'pg';
 import {

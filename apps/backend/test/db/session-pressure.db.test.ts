@@ -36,7 +36,11 @@ async function outcome(pool: Pool, claims: Job['claims']): Promise<string> {
   }
 }
 
-/** Inserts a committed user. Input: sub, email, deleted. Output: users.id. */
+/**
+ * Inserts a committed user.
+ * Input: `sub` (string), `email` (string), `deleted` (inferred)
+ * Returns: `Promise<string>`: users.id
+ */
 async function insertUser(sub: string, email: string, deleted = false): Promise<string> {
   const { rows } = await admin.query<{ id: string }>(
     `INSERT INTO users (cognito_sub, display_name, email, campus_id, deleted_at)
@@ -46,7 +50,10 @@ async function insertUser(sub: string, email: string, deleted = false): Promise<
   return rows[0].id;
 }
 
-/** Samples this test's open connections every 10 ms until stopped. Output: stop() returning the peak. */
+/**
+ * Samples this test's open connections every 10 ms until stopped.
+ * Returns: `()`: stop() returning the peak
+ */
 function watchConnections(): () => Promise<number> {
   let peak = 0;
   let running = true;

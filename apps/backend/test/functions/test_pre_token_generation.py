@@ -6,12 +6,20 @@ import pre_token_generation as trigger
 
 
 def token_event(attributes: dict[str, str], source: str = 'TokenGeneration_HostedAuth') -> dict:
-    """Builds a minimal V2 event. Input: userAttributes, trigger source. Output: event dict."""
+    """Builds a minimal V2 event.
+
+    Input: `attributes` (dict[str, str]), `source` (str)
+    Returns: `dict`: event dict
+    """
     return {'version': '2', 'triggerSource': source, 'request': {'userAttributes': attributes}, 'response': {}}
 
 
 def added_claims(event: dict) -> dict:
-    """The claims the trigger asked Cognito to add to the access token. Input: handled event."""
+    """The claims the trigger asked Cognito to add to the access token.
+
+    Input: `event` (dict)
+    Returns: `dict`
+    """
     return event['response']['claimsAndScopeOverrideDetails']['accessTokenGeneration']['claimsToAddOrOverride']
 
 

@@ -46,7 +46,7 @@ describe('withConnectionRetry', () => {
     expect(work).toHaveBeenCalledTimes(2);
   });
 
-  it('returns a typed 503 without retrying when a full retry would outlive the Lambda (AR-16)', async () => {
+  it('returns a typed 503 without retrying when a full retry would outlive the Lambda', async () => {
     const work = jest.fn().mockRejectedValue(pgError('57P01'));
     await expect(withConnectionRetry(work, () => RETRY_MIN_REMAINING_MS - 1)).rejects.toMatchObject({ code: 'service_unavailable' });
     expect(work).toHaveBeenCalledTimes(1);

@@ -9,7 +9,11 @@ import pre_sign_up as trigger
 
 
 def presignup_event(email: str, source: str = 'PreSignUp_ExternalProvider', verified: str = 'true') -> dict:
-    """Builds a minimal PreSignUp event. Input: email and overrides. Output: event dict."""
+    """Builds a minimal PreSignUp event.
+
+    Input: `email` (str), `source` (str), `verified` (str)
+    Returns: `dict`: event dict
+    """
     return {
         'triggerSource': source,
         'request': {'userAttributes': {'email': email, 'email_verified': verified}},
