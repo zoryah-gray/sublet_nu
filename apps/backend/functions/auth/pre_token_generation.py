@@ -5,9 +5,6 @@ row. Runs on every sign-in and every token refresh. Standard library only, outsi
 no database: it must finish well inside Cognito's 5 s limit.
 """
 
-# Standard-library-only duplicate of derive_full_name in post_confirmation.py (that module
-# imports psycopg2, which this unbundled function doesn't ship). test_pre_token_generation.py
-# asserts the two agree.
 MAX_NAME_LENGTH = 200
 
 
@@ -48,5 +45,5 @@ def lambda_handler(event: dict, context: object) -> dict:
             'accessTokenGeneration': {'claimsToAddOrOverride': claims},
         }
     # Keys only; the values are PII.
-    print(f"PreTokenGeneration added claims: {sorted(claims.keys())}")
+    # print(f"PreTokenGeneration added claims: {sorted(claims.keys())}")
     return event
