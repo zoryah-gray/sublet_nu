@@ -1,4 +1,5 @@
 import * as cdk from 'aws-cdk-lib';
+import { Template } from 'aws-cdk-lib/assertions';
 
 export const TEST_ENV = { account: '123456789012', region: 'us-east-2' };
 
@@ -8,4 +9,9 @@ export const TEST_ENV = { account: '123456789012', region: 'us-east-2' };
  */
 export function testApp(context: Record<string, string> = {}): cdk.App {
   return new cdk.App({ context: { 'aws:cdk:bundling-stacks': [], ...context } });
+}
+
+/** Every IAM statement across a template's policies. Input: template. Output: statements. */
+export function statements(template: Template) {
+  return Object.values(template.findResources('AWS::IAM::Policy')).flatMap((policy) => policy.Properties.PolicyDocument.Statement);
 }

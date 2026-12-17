@@ -232,6 +232,9 @@ export class AuthStack extends cdk.Stack {
       authFlows: { userSrp: false },
       enableTokenRevocation: true,
       preventUserExistenceErrors: true,
+      // Empty, not omitted: an omitted list lets a signed-in user write every attribute, email
+      // included. Google sign-in still rewrites email (the pool stays mutable); users can't.
+      writeAttributes: new cognito.ClientAttributes(),
       // Explicit so the integration test can assert token exp - iat against it.
       accessTokenValidity: cdk.Duration.hours(1),
       idTokenValidity: cdk.Duration.hours(1),
