@@ -1,4 +1,4 @@
-import { avatarInitials } from '@sublet-nu/shared';
+import { avatarInitials } from '@sublet-nu/shared/utils';
 
 describe('avatarInitials', () => {
   it('uses the first letters of given_name and family_name', () => {

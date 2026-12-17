@@ -5,7 +5,7 @@
 import 'server-only';
 import { cache } from 'react';
 import { cookies } from 'next/headers';
-import { avatarInitials } from '@sublet-nu/shared';
+import { avatarInitials } from '@sublet-nu/shared/utils';
 import { getAuthConfig } from '@/app/lib/auth/config';
 import { cookieNames } from '@/app/lib/auth/cookies';
 import { verifyAccessToken, verifyIdToken } from '@/app/lib/auth/tokens';

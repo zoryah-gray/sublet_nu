@@ -1,65 +1,19 @@
-// Academic terms derived from Northwestern Registrar dates. The single source
-// for which quarters a listing covers, used by searchSublets (as SQL
-// parameters), the mock /browse filter, card badges and the listing form.
+// Academic terms derived from Northwestern Registrar dates: the single source for which quarters a
+// listing covers (searchSublets SQL parameters, the browse filter, card badges, the listing form).
 //
-// User assumption (Z, 10/27/26): the current user assumption is that quarter filtering is a user looking for listings with availability in the selected quarters.
-// Every rule below serves that intent; revisit them together if it changes.
-//
-// Rules v2 (decided by Z, 10/27/26):
-// - Fall Y = [Sep 1 Y, day after Fall exams end). Winter and Spring start the
-//   day after the previous quarter's exams end; Summer runs from the day after
-//   Spring exams end to Aug 31. Terms tile the calendar with no gaps.
+// Rules (decided by Z, 10/27/26; quarter filtering means "listings with availability in the selected quarters"):
+// - Fall Y = [Sep 1 Y, day after Fall exams end). Winter and Spring start the day after the previous
+//   quarter's exams end; Summer runs from the day after Spring exams end to Aug 31. No gaps.
 // - A listing's end date is the move-out day and is not counted.
 // - A listing covers a term if they overlap by at least MIN_TERM_OVERLAP_DAYS.
-// - Year-long leases (move-out from 14 days before to 7 days after the 1-year
-//   anniversary): when the same quarter is covered at both ends, only the end
-//   with more days counts; a tie keeps the earlier one.
-// - A selection (one contiguous run) matches a listing that counts every
-//   selected term.
+// - Year-long leases (move-out from 14 days before to 7 days after the 1-year anniversary): when the
+//   same quarter is covered at both ends, only the end with more days counts; a tie keeps the earlier one.
+// - A selection (one contiguous run) matches a listing that counts every selected term.
 // - A missing calendar date falls back to the previous year's date + 1 year.
-//
 // Dates are ISO 'YYYY-MM-DD' strings throughout; ranges are [start, end).
 
-import type { Quarter } from './index';
-
-export const MIN_TERM_OVERLAP_DAYS = 14;
-
-/** Move-out window around the 1-year anniversary that makes a lease "year-long". Mirrored in SQL by searchSublets and the sublets_availability_year_long statistics. */
-export const YEAR_LONG_WINDOW_DAYS = { before: 14, after: 7 } as const;
-
-/** Fall starts on this month-day every year; Summer ends the day before. */
-export const FALL_STARTS = '09-01';
-
-const DAY_MS = 86_400_000;
-
-/** One academic year's Registrar anchors. 2026 = the 2026–27 academic year. */
-export interface AcademicCalendarYear {
-  academicYear: number;
-  fallExamsEnd: string | null;
-  winterExamsEnd: string | null;
-  springExamsEnd: string | null;
-}
-
-export interface Term {
-  /** e.g. 'fall-2026', 'winter-2027'. */
-  id: string;
-  quarter: Quarter;
-  academicYear: number;
-  /** Year in the label: Fall Y, then Winter/Spring/Summer Y+1. */
-  labelYear: number;
-  /** e.g. 'Winter 2027'. */
-  label: string;
-  start: string;
-  /** Exclusive. */
-  end: string;
-}
-
-/** What a card or form shows for a covered term. */
-export type TermBadge = Pick<Term, 'id' | 'quarter' | 'label'>;
-
-export type TermSelectionResult =
-  | { ok: true; terms: Term[] }
-  | { ok: false; reason: 'not-a-list' | 'empty' | 'too-many' | 'unknown' | 'duplicate' | 'gap' };
+import { DAY_MS, FALL_STARTS, MIN_TERM_OVERLAP_DAYS, YEAR_LONG_WINDOW_DAYS } from './constants';
+import type { AcademicCalendarYear, Quarter, Term, TermBadge, TermSelectionResult } from './types';
 
 type Anchor = Exclude<keyof AcademicCalendarYear, 'academicYear'>;
 

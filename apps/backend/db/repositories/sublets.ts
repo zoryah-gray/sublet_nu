@@ -8,23 +8,14 @@
 // allow-listed and selects one of the fixed ORDER BY fragments below.
 
 import type { ClientBase } from 'pg';
-import {
-  MAX_SEARCH_LENGTH,
-  YEAR_LONG_WINDOW_DAYS,
-  buildTermsForDate,
-  offeredTerms,
-  termSelectionBounds,
-  validateTermSelection,
-  type AcademicCalendarYear,
-  type Term,
-  type TermSelectionResult,
-} from '@sublet-nu/shared';
+import { DAY_MS, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, MAX_SEARCH_LENGTH, YEAR_LONG_WINDOW_DAYS } from '@sublet-nu/shared/constants';
+import { buildTermsForDate, offeredTerms, termSelectionBounds, validateTermSelection } from '@sublet-nu/shared/terms';
+import type { AcademicCalendarYear, PlaceType, PublicSubletSearchRow, SortOrder, Term, TermSelectionResult } from '@sublet-nu/shared/types';
+
+export { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, MAX_SEARCH_LENGTH };
 
 /** Anything that can run a parameterized query: a pg Client, PoolClient or Pool. */
 export type Queryable = Pick<ClientBase, 'query'>;
-
-export type SearchSort = 'new' | 'asc' | 'desc';
-export type PlaceType = 'entire' | 'private';
 
 /** One option per /browse filter (browse-filters-client.tsx), plus paging. */
 export type SearchSubletsOptions = {
@@ -34,7 +25,7 @@ export type SearchSubletsOptions = {
    * 'asc' / 'desc' = by rent (overrides relevance); 'new' = newest first.
    * Omitted: relevance when there's search text, else newest first.
    */
-  sort?: SearchSort;
+  sort?: SortOrder;
   placeType?: PlaceType;
   /**
    * Requested stay, 'YYYY-MM-DD' move-in and move-out (both or neither).
@@ -55,28 +46,6 @@ export type SearchSubletsOptions = {
   today?: string;
 };
 
-export type PublicSubletSearchRow = {
-  id: string;
-  title: string;
-  approximateStreet: string;
-  city: string;
-  monthlyRent: number;
-  placeType: string;
-  createdAt: Date;
-  /** 'YYYY-MM-DD'. With moveOutDate, enough to derive term badges (termBadges). */
-  startDate: string;
-  /** 'YYYY-MM-DD', the move-out day (stored range upper bound − 1). */
-  moveOutDate: string;
-  /** ts_rank against the search text; null when no search text was given. */
-  rank: number | null;
-};
-
-/** Matches ITEMS_PER_PAGE on the frontend's /browse page. */
-export const DEFAULT_PAGE_SIZE = 6;
-export const MAX_PAGE_SIZE = 100;
-// Counted in code points after trimming; shared with the frontend search box.
-export { MAX_SEARCH_LENGTH };
-
 // C0 controls and DEL, except tab / LF / CR, which the parser treats as spaces.
 // NUL in particular makes Postgres raise 22021 instead of searching.
 const CONTROL_CHARACTERS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/;
@@ -89,7 +58,7 @@ const ISO_DATE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 
 // Fixed fragments; the tiebreaker follows the rent direction so one
 // (monthly_rent, id) index can serve both with a forward or backward scan.
-const ORDER_BY: Record<SearchSort, string> = {
+const ORDER_BY: Record<SortOrder, string> = {
   new: 'created_at DESC, id',
   asc: 'monthly_rent ASC, id ASC',
   desc: 'monthly_rent DESC, id DESC',
@@ -97,7 +66,6 @@ const ORDER_BY: Record<SearchSort, string> = {
 const PLACE_TYPES: readonly PlaceType[] = ['entire', 'private'];
 /** Longest requested stay accepted (2 years). */
 const MAX_STAY_DAYS = 731;
-const DAY_MS = 86_400_000;
 
 // The calendar changes once a year, by migration, but a term filter needs it on
 // every search: cached per process so filtered searches don't pay an extra

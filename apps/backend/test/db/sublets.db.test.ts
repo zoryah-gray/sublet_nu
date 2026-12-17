@@ -10,7 +10,7 @@
 // state-machine column is touched here, so there's no illegal transition to test.
 
 import { Client } from 'pg';
-import { approximateCoords, formatApproximateStreet } from '@sublet-nu/shared';
+import { approximateCoords, formatApproximateStreet } from '@sublet-nu/shared/utils';
 import { errorOf, insertUser, randomName, testDatabaseUrl, useRolledBackTransaction } from './test-database';
 
 const databaseUrl = testDatabaseUrl();

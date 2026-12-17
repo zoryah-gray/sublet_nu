@@ -1,34 +1,7 @@
-// Re-export all domain types from the single source of truth.
-// Import types from '@/app/lib/definitions' directly in new code;
-// these re-exports exist for backward compatibility.
-export type {
-  Quarter,
-  SortOrder,
-  SubletStatus,
-  SubletDisplayStatus,
-  MatchStatus,
-  NotificationKind,
-  Sublet,
-  MatchRequest,
-  UserProfile,
-  Notification,
-  Thread,
-  MessageMedia,
-  Message,
-  ListingFormData,
-} from '@/app/lib/definitions';
-
-import type {
-  SortOrder,
-  Sublet,
-  MatchRequest,
-  UserProfile,
-  Notification,
-  Thread,
-  Message,
-} from '@/app/lib/definitions';
+import type { SortOrder, Sublet, MatchRequest, UserProfile, Notification, Thread, Message } from '@sublet-nu/shared/types';
 import { formatApproximateStreet } from '@/app/lib/util-address';
-import { matchesTermSelection, termBadges, type Term } from '@sublet-nu/shared';
+import { matchesTermSelection, termBadges } from '@sublet-nu/shared/terms';
+import type { Term } from '@sublet-nu/shared/types';
 import { ACADEMIC_TERMS } from '@/app/lib/academic-terms';
 
 // The currently logged-in user (replace with real auth session later)
@@ -425,7 +398,6 @@ MOCK_SUBLETS.forEach((s) => {
   if (s.images?.length && !s.featuredImage) s.featuredImage = s.images[0];
 });
 
-export { ITEMS_PER_PAGE } from '@/app/lib/definitions';
 
 // ─── User Profiles ────────────────────────────────────────────────────────────
 

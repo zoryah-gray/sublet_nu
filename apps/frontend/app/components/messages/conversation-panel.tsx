@@ -17,7 +17,7 @@ import {
   ExclamationTriangleIcon,
   HomeIcon,
 } from '@heroicons/react/24/outline';
-import type { Thread, Message, MessageMedia, MatchRequest, Sublet } from '@/app/lib/definitions';
+import type { Thread, Message, MessageMedia, MatchRequest, Sublet } from '@sublet-nu/shared/types';
 import { MATCH_STATUS_STYLES, MATCH_STATUS_LABELS } from '@/app/lib/definitions';
 import { CURRENT_USER_ID } from '@/app/lib/mock-data';
 import {

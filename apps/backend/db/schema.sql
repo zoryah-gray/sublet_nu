@@ -114,7 +114,7 @@ CREATE TABLE sublets (
   updated_at          timestamptz NOT NULL DEFAULT now(),
 
   -- Public-safe location, derived by the database (rules must match
-  -- packages/shared/src/address.ts; the backend DB test asserts parity).
+  -- packages/shared/src/utils.ts; the backend DB test asserts parity).
   approx_coordinates  geography(POINT, 4326) GENERATED ALWAYS AS (
                         ST_SetSRID(ST_MakePoint(
                           floor(ST_X(coordinates::geometry) / 0.001) * 0.001 + 0.0005,

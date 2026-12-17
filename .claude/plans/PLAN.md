@@ -158,7 +158,7 @@ app/lib/       definitions.ts, mock-data.ts, utils.ts (client hooks OK),
 Sources of truth — read these, don't copy them here (an inline copy drifted before):
 
 - **Schema:** `apps/backend/db/migrations/` builds it; `apps/backend/db/schema.sql` is the hand-maintained snapshot after the latest migration (verified identical on PR #9); `apps/backend/db/erd.md`.
-- **Types:** `packages/shared/src/index.ts` (`Sublet` etc.), re-exported + frontend-only types in `app/lib/definitions.ts` (`PublicSublet`, `ListingFormData`, `MessageMedia`, …).
+- **Types and constants:** `packages/shared/src/types.ts` (`Sublet`, `PublicSublet`, `MatchRequest`, `User`, …) and `constants.ts`, imported as `@sublet-nu/shared/types` / `/constants` / `/terms` / `/utils` (no barrel). Frontend-only style maps and form/props shapes stay in `app/lib/definitions.ts`.
 - **Conventions:** `.claude/docs/sql.md`, `.claude/docs/migrations.md`.
 
 Notable decisions so far:

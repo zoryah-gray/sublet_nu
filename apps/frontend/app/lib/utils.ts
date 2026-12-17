@@ -2,7 +2,7 @@
 //
 
 import { useSyncExternalStore } from 'react';
-import type { Sublet, SubletStatus } from './definitions';
+import type { Sublet, SubletStatus } from '@sublet-nu/shared/types';
 
 // ─── Date formatting ──────────────────────────────────────────────────────────
 

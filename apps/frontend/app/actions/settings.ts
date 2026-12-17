@@ -1,6 +1,7 @@
 'use server';
 
-import { CONTACT_METHODS, type ContactMethod } from '@sublet-nu/shared';
+import { CONTACT_METHODS } from '@sublet-nu/shared/constants';
+import type { ContactMethod } from '@sublet-nu/shared/types';
 import { requireSession } from '@/app/lib/dal';
 
 /**

@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import ListingCard from '@/app/components/listings/listing-card';
-import type { Sublet, MatchRequest } from '@/app/lib/mock-data';
+import type { Sublet, MatchRequest } from '@sublet-nu/shared/types';
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),

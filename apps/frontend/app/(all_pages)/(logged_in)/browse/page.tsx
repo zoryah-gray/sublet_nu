@@ -7,8 +7,9 @@ import SubletCard from '@/app/components/sublet/sublet-card';
 import BrowseFiltersClient from './browse-filters-client';
 import type { UrlFilters } from './browse-filters-client';
 import { MOCK_SUBLETS, getFilteredSublets } from '@/app/lib/mock-data';
-import { ITEMS_PER_PAGE, type SortOrder } from '@/app/lib/definitions';
-import type { Term, TermBadge } from '@sublet-nu/shared';
+import type { SortOrder } from '@sublet-nu/shared/types';
+import { DEFAULT_PAGE_SIZE } from '@sublet-nu/shared/constants';
+import type { Term, TermBadge } from '@sublet-nu/shared/types';
 import { getOfferedTerms, parseTermParam } from '@/app/lib/academic-terms';
 import { toPublicSublet } from '@/app/lib/util-address';
 
@@ -95,7 +96,7 @@ export default async function BrowsePage({
 
   // Only public shapes cross into Client Components (cards, map) — see toPublicSublet.
   const publicSublets = filtered.map(toPublicSublet);
-  const pageSublets = publicSublets.slice((page - 1) * ITEMS_PER_PAGE, page * ITEMS_PER_PAGE);
+  const pageSublets = publicSublets.slice((page - 1) * DEFAULT_PAGE_SIZE, page * DEFAULT_PAGE_SIZE);
 
   const cardGrid = (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">

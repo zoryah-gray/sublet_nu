@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { MapPinIcon, HomeIcon, PencilSquareIcon } from '@heroicons/react/24/outline';
 import { CURRENT_USER_ID } from '@/app/lib/mock-data';
-import type { PublicSublet } from '@/app/lib/definitions';
+import type { PublicSublet } from '@sublet-nu/shared/types';
 import { QUARTER_COLORS } from '@/app/lib/definitions';
 import CardFavoriteButton from '@/app/components/sublet/card-favorite-button';
 

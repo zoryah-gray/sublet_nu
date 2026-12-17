@@ -26,9 +26,9 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import SearchBar from '@/app/components/search-bar';
 import Pagination from '@/app/components/pagination';
 import { cn } from '@/lib/utils';
-import { ITEMS_PER_PAGE } from '@/app/lib/definitions';
-import type { PublicSublet, Quarter, SortOrder } from '@/app/lib/definitions';
-import type { TermBadge } from '@sublet-nu/shared';
+import { DEFAULT_PAGE_SIZE } from '@sublet-nu/shared/constants';
+import type { PublicSublet, Quarter, SortOrder } from '@sublet-nu/shared/types';
+import type { TermBadge } from '@sublet-nu/shared/types';
 import { nextTermSelection } from '@/app/lib/academic-terms';
 import { useSaveData, useSSRSafeMediaQuery } from '@/app/lib/utils';
 
@@ -495,7 +495,7 @@ export default function BrowseFiltersClient({
     setSelectedSublet(sublet);
     if (mobileView === 'map') return;
     const idx = sublets.findIndex(s => s.id === sublet.id);
-    const targetPage = Math.floor(idx / ITEMS_PER_PAGE) + 1;
+    const targetPage = Math.floor(idx / DEFAULT_PAGE_SIZE) + 1;
     if (targetPage !== currentPage) goToPage(targetPage);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sublets, currentPage, mobileView]);
@@ -615,7 +615,7 @@ export default function BrowseFiltersClient({
             <Pagination
               page={currentPage}
               total={totalCount}
-              perPage={ITEMS_PER_PAGE}
+              perPage={DEFAULT_PAGE_SIZE}
               onChange={goToPage}
             />
           </div>

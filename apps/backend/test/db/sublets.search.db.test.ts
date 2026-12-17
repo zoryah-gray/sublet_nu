@@ -19,7 +19,8 @@ import {
   type Queryable,
   type SearchSubletsOptions,
 } from '../../db/repositories/sublets';
-import { buildTermsForDate, matchesTermSelection, offeredTerms, type AcademicCalendarYear } from '@sublet-nu/shared';
+import { buildTermsForDate, matchesTermSelection, offeredTerms } from '@sublet-nu/shared/terms';
+import type { AcademicCalendarYear } from '@sublet-nu/shared/types';
 import { insertUser, randomName, testDatabaseUrl, useRolledBackTransaction } from './test-database';
 
 const databaseUrl = testDatabaseUrl();

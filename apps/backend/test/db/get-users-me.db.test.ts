@@ -59,8 +59,8 @@ describe('GET /users/me handler', () => {
     const claims = accessClaims();
     const { status, body } = await call(claims);
     expect(status).toBe(200);
-    expect(body).toMatchObject({ email: claims.email, full_name: 'Ada Gray' });
-    expect(Object.keys(body).sort()).toEqual(['campus_id', 'display_name', 'email', 'full_name', 'id']);
+    expect(body).toMatchObject({ email: claims.email, fullName: 'Ada Gray' });
+    expect(Object.keys(body).sort()).toEqual(['campusId', 'displayName', 'email', 'fullName', 'id']);
   });
 
   it('returns only the caller, never another user, when both exist', async () => {

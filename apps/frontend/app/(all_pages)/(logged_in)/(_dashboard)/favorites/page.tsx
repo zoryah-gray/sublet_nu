@@ -5,7 +5,7 @@ import SubletCard from '@/app/components/sublet/sublet-card';
 import SearchBar from '@/app/components/search-bar';
 import Pagination from '@/app/components/pagination';
 import { MOCK_FAVORITE_SUBLETS } from '@/app/lib/mock-data';
-import type { Sublet } from '@/app/lib/definitions';
+import type { Sublet } from '@sublet-nu/shared/types';
 import { HeartIcon } from '@heroicons/react/24/outline';
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';

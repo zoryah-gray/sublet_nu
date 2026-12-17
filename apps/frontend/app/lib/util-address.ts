@@ -7,13 +7,14 @@
 // visible only to its owner and its confirmed renter. Everyone else gets the
 // block-level address and an approximate map area.
 
-import { approximateCoords, formatApproximateStreet } from '@sublet-nu/shared';
-import type { PublicSublet, Sublet } from './definitions';
+import { approximateCoords, formatApproximateStreet } from '@sublet-nu/shared/utils';
+import type { PublicSublet, Sublet } from '@sublet-nu/shared/types';
 
 // The masking rules themselves live in packages/shared so the database's
 // generated columns can be tested against the same code; re-exported here so
 // existing imports keep working.
-export { approximateCoords, APPROXIMATE_RADIUS_METERS, formatApproximateStreet, GRID_DEGREES } from '@sublet-nu/shared';
+export { approximateCoords, formatApproximateStreet } from '@sublet-nu/shared/utils';
+export { APPROXIMATE_RADIUS_METERS, GRID_DEGREES } from '@sublet-nu/shared/constants';
 
 type AddressParts = Pick<Sublet, 'streetAddress' | 'city' | 'state' | 'zipCode'>;
 

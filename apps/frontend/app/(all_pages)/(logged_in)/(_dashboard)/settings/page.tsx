@@ -13,7 +13,7 @@ import VisibilityToggle from '@/app/components/ui/visibility-toggle';
 import { MOCK_USER_PROFILES, CURRENT_USER_ID } from '@/app/lib/mock-data';
 import { isNorthwesternEmail } from '@/app/lib/utils';
 import { updateContactMethod } from '@/app/actions/settings';
-import type { ContactMethod } from '@sublet-nu/shared';
+import type { ContactMethod } from '@sublet-nu/shared/types';
 
 // ─── Shared section card ──────────────────────────────────────────────────────
 

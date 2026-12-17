@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
 import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
-import type { Thread, Message, MessageMedia, MatchRequest, Sublet } from '@/app/lib/definitions';
+import type { Thread, Message, MessageMedia, MatchRequest, Sublet } from '@sublet-nu/shared/types';
 import { MOCK_MATCH_REQUESTS, MOCK_SUBLETS } from '@/app/lib/mock-data';
 import ThreadRow from './thread-row';
 import ConversationPanel from './conversation-panel';

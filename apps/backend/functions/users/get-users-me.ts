@@ -2,27 +2,20 @@
 // there is no path or query parameter that could pick another user.
 import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyStructuredResultV2, Context } from 'aws-lambda';
 import type { Pool } from 'pg';
+import type { User } from '@sublet-nu/shared/types';
 import { getPool } from '../../db/pool';
 import { withConnectionRetry } from '../http/connection-retry';
 import { errorResponse, HttpError, jsonResponse } from '../http/http-error';
 import { requireAccessToken } from '../http/require-access-token';
 import { resolveSession } from '../http/resolve-session';
 
-interface UserRow {
-  id: string;
-  display_name: string;
-  full_name: string | null;
-  email: string;
-  campus_id: string;
-}
-
 /**
  * Reads the caller's row by the id resolveSession returned (scoped in SQL, never by a request field).
  * Input: pool, users.id. Output: the row; a row deleted since the session check is a 403.
  */
-async function readOwnUser(pool: Pool, userId: string): Promise<UserRow> {
-  const result = await pool.query<UserRow>(
-    'SELECT id, display_name, full_name, email, campus_id FROM users WHERE id = $1 AND deleted_at IS NULL',
+async function readOwnUser(pool: Pool, userId: string): Promise<User> {
+  const result = await pool.query<User>(
+    'SELECT id, display_name AS "displayName", full_name AS "fullName", email, campus_id AS "campusId" FROM users WHERE id = $1 AND deleted_at IS NULL',
     [userId],
   );
   if (result.rows.length === 0) {
