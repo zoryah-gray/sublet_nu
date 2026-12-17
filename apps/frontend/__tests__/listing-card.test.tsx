@@ -72,27 +72,18 @@ describe('ListingCard', () => {
   });
 
   it('clicking request pill expands inbox; clicking again collapses it', async () => {
-    //setup user event
     const user = userEvent.setup(); 
-    // render component were testing
     render(<ListingCard sublet={MOCK_SUBLET} requests={MOCK_REQUESTS} />);
 
-    // find element
     const pill = screen.getByText(/1 request/);
 
-    // assert init state
-    // Inbox not visible initially
     expect(screen.queryByText('Kelly Tween')).not.toBeInTheDocument();
 
-    // Interact: Click to open
     await user.click(pill);
-    // assert after to check expected interact state/response
     expect(screen.getByText('Kelly Tween')).toBeInTheDocument();
 
-    // Click to close
     await user.click(pill);
     await waitFor(() => {
-      // assert closed state
       expect(screen.queryByText('Kelly Tween')).not.toBeInTheDocument();
     });
   });
@@ -101,13 +92,10 @@ describe('ListingCard', () => {
     const user = userEvent.setup();
     render(<ListingCard sublet={MOCK_SUBLET} requests={[]} />);
 
-    // Click the Archive trigger button
     await user.click(screen.getByRole('button', { name: /archive/i }));
 
-    // Dialog should be open
     expect(screen.getByText('Archive this listing?')).toBeInTheDocument();
 
-    // Confirm
     await user.click(screen.getByRole('button', { name: /^archive listing$/i }));
 
     await waitFor(() => {
@@ -120,16 +108,12 @@ describe('ListingCard', () => {
     const user = userEvent.setup();
     render(<ListingCard sublet={{ ...MOCK_SUBLET, displayStatus: 'private' }} requests={[]} />);
 
-    // Archived initially
     expect(screen.getByText('Archived')).toBeInTheDocument();
 
-    // Click the Restore trigger button
     await user.click(screen.getByRole('button', { name: /restore/i }));
 
-    // Dialog should be open
     expect(screen.getByText('Restore this listing?')).toBeInTheDocument();
 
-    // Confirm
     await user.click(screen.getByRole('button', { name: /^restore listing$/i }));
 
     await waitFor(() => {
@@ -141,13 +125,10 @@ describe('ListingCard', () => {
     const user = userEvent.setup();
     const { container } = render(<ListingCard sublet={MOCK_SUBLET} requests={[]} />);
 
-    // Click the Delete trigger button
     await user.click(screen.getByRole('button', { name: /delete/i }));
 
-    // Dialog should be open
     expect(screen.getByText('Delete this listing?')).toBeInTheDocument();
 
-    // Confirm delete
     await user.click(screen.getByRole('button', { name: /^delete listing$/i }));
 
     await waitFor(() => {

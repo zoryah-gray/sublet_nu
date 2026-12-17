@@ -22,13 +22,21 @@ const TOKEN_COOKIES = ['subletnu-access', 'subletnu-id', 'subletnu-refresh'];
 /** Base64url SHA-256 of a PKCE verifier, the S256 challenge a client must send. */
 const s256 = (verifier: string): string => createHash('sha256').update(verifier).digest('base64url');
 
-/** Callback request. Input: query string, cookie prefix, whether to send the PKCE cookie. */
+/**
+ * Callback request.
+ * Input: `query` (string), `options` ({ prefix = '', withPkce = true } = {})
+ * Returns: `NextRequest`
+ */
 function callbackRequest(query: string, { prefix = '', withPkce = true } = {}): NextRequest {
   const headers: Record<string, string> = withPkce ? { cookie: `${prefix}subletnu-pkce=${encodePkceCookie(PKCE)}` } : {};
   return new NextRequest(`http://localhost:3000/api/auth/callback/cognito?${query}`, { headers });
 }
 
-/** Stubs a successful code exchange. Input: ID-token nonce, token overrides. Output: tokens and recorded calls. */
+/**
+ * Stubs a successful code exchange.
+ * Input: `nonce` (inferred), `options` ({ access?: string; id?: string } = {})
+ * Returns: tokens and recorded calls
+ */
 async function stubExchange(nonce = PKCE.nonce, { access, id }: { access?: string; id?: string } = {}) {
   const tokens = { access: access ?? (await accessToken()), id: id ?? (await idToken({ nonce })) };
   const calls = stubCognitoFetch(() =>

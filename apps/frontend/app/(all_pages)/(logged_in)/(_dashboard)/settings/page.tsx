@@ -15,8 +15,6 @@ import { isNorthwesternEmail } from '@/app/lib/utils';
 import { updateContactMethod } from '@/app/actions/settings';
 import type { ContactMethod } from '@sublet-nu/shared/types';
 
-// ─── Shared section card ──────────────────────────────────────────────────────
-
 function SectionCard({
   title,
   children,
@@ -36,8 +34,6 @@ function SectionCard({
   );
 }
 
-// ─── Notification preference rows ────────────────────────────────────────────
-
 const NOTIF_PREFS = [
   { key: 'newRequest', label: 'New match request received' },
   { key: 'requestAccepted', label: 'Your match request was accepted' },
@@ -47,12 +43,9 @@ const NOTIF_PREFS = [
 
 type NotifKey = typeof NOTIF_PREFS[number]['key'];
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
-
 export default function SettingsPage() {
   const user = MOCK_USER_PROFILES.find((p) => p.id === CURRENT_USER_ID)!;
 
-  // Notifications
   const [notifs, setNotifs] = useState<Record<NotifKey, boolean>>({
     newRequest: true,
     requestAccepted: true,
@@ -70,7 +63,6 @@ export default function SettingsPage() {
     setSavedNotifs(true);
   };
 
-  // Listing defaults
   const [contactPref, setContactPref] = useState<ContactMethod>('in_app');
   const [savingContact, setSavingContact] = useState(false);
   const [savedContact, setSavedContact] = useState(false);
@@ -90,7 +82,6 @@ export default function SettingsPage() {
     }
   };
 
-  // Danger zone
   const [deleted, setDeleted] = useState(false);
 
   if (deleted) {

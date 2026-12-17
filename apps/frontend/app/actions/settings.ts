@@ -7,7 +7,8 @@ import { requireSession } from '@/app/lib/dal';
 /**
  * Saves how renters contact the signed-in user (users.contact_method).
  *
- * Input: 'in_app' | 'email'. Output: { ok: true }. Throws UnauthorizedError when
+ * Input: `method` ('in_app' | 'email')
+ * Returns: `{ ok: true }`. Throws UnauthorizedError when
  * signed out, checked here and not left to proxy.ts, because a Server Action is
  * reachable by a direct POST that the proxy matcher may never see.
  * Not persisted yet: the UserRepository doesn't exist.

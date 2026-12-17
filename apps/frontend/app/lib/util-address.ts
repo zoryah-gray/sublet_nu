@@ -1,45 +1,50 @@
-// Address formatting and privacy. Kept out of utils.ts on purpose: utils.ts
-// imports a React hook (useSyncExternalStore), which Next refuses to bundle
-// into a Server Component — and the sublet detail page, a Server Component,
-// needs this.
-//
-// Privacy rule (.claude/docs/security-review.md): a listing's exact address is
-// visible only to its owner and its confirmed renter. Everyone else gets the
-// block-level address and an approximate map area.
+// Separate from utils.ts, which imports a React hook that Next won't bundle into the Server Component detail page.
+// Privacy rule (.claude/docs/security-review.md): only the owner and confirmed renter see the exact address.
 
 import { approximateCoords, formatApproximateStreet } from '@sublet-nu/shared/utils';
 import type { PublicSublet, Sublet } from '@sublet-nu/shared/types';
 
-// The masking rules themselves live in packages/shared so the database's
-// generated columns can be tested against the same code; re-exported here so
-// existing imports keep working.
+// Masking rules live in packages/shared so the DB's generated columns are tested against the same code.
 export { approximateCoords, formatApproximateStreet } from '@sublet-nu/shared/utils';
 export { APPROXIMATE_RADIUS_METERS, GRID_DEGREES } from '@sublet-nu/shared/constants';
 
 type AddressParts = Pick<Sublet, 'streetAddress' | 'city' | 'state' | 'zipCode'>;
 
-/** Joins the split address columns into one display line, e.g. "1234 Hinman Ave, Evanston, IL 60202". */
+/**
+ * Full address line, e.g. "1234 Hinman Ave, Evanston, IL 60202".
+ * Input: `sublet` (AddressParts)
+ * Returns: `string`
+ */
 export function formatFullAddress(sublet: AddressParts): string {
   return `${sublet.streetAddress}, ${sublet.city}, ${sublet.state} ${sublet.zipCode}`;
 }
 
-/** Block-level display line, e.g. "1200 block of Hinman Ave, Evanston, IL 60202". */
+/**
+ * Block-level address line, e.g. "1200 block of Hinman Ave, Evanston, IL 60202".
+ * Input: `sublet` (AddressParts)
+ * Returns: `string`
+ */
 export function formatApproximateAddress(sublet: AddressParts): string {
   return `${formatApproximateStreet(sublet.streetAddress)}, ${sublet.city}, ${sublet.state} ${sublet.zipCode}`;
 }
 
-/** True for the owner and, once a match is confirmed, the confirmed renter. */
+/**
+ * Whether the user may see the exact address: the owner, or the confirmed renter.
+ * Input: `sublet` (Pick<Sublet, 'ownerId' | 'confirmedRenterId'>), `userId` (string)
+ * Returns: `boolean`
+ */
 export function canSeeExactAddress(sublet: Pick<Sublet, 'ownerId' | 'confirmedRenterId'>, userId: string): boolean {
   return sublet.ownerId === userId || sublet.confirmedRenterId === userId;
 }
 
 /**
- * Strips what a non-owner must not receive. Call it in Server Components before
- * passing other students' listings to Client Components — client props are
- * serialized into the page payload, so hiding a field in the UI isn't enough.
+ * Strips the street address and approximates coordinates. Call in Server Components before passing
+ * listings to Client Components: client props are serialized into the page payload.
+ * Input: `sublet` (Sublet)
+ * Returns: `PublicSublet`
  */
 export function toPublicSublet(sublet: Sublet): PublicSublet {
-  // Destructured only to leave it out of the object sent to the browser.
+  // Destructured only to leave it out of the result.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { streetAddress, ...publicFields } = sublet;
   return { ...publicFields, coords: approximateCoords(sublet.coords) };
@@ -48,9 +53,9 @@ export function toPublicSublet(sublet: Sublet): PublicSublet {
 export type MapViewport = { zoom: number; west: number; south: number; east: number; north: number };
 
 /**
- * The items whose map point falls inside the viewport, or none below minZoom.
- * Used to draw approximate-area circles only where the user is looking, so a
- * map with hundreds of listings draws a handful of circles at a time.
+ * Items whose map point is inside the viewport, so circles draw only where the user is looking.
+ * Input: `items` (T[]), `viewport` (MapViewport | null), `minZoom` (number)
+ * Returns: `T[]`: the visible items, or none below minZoom or without a viewport
  */
 export function filterInViewport<T extends { center: Sublet['coords'] }>(items: T[], viewport: MapViewport | null, minZoom: number): T[] {
   if (!viewport || viewport.zoom < minZoom) return [];

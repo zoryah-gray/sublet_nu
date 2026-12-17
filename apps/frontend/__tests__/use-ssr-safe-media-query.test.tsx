@@ -3,10 +3,7 @@ import { render } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { useSSRSafeMediaQuery } from '@/app/lib/utils';
 
-// Deterministic matchMedia stub — the hook calls window.matchMedia directly
-// (not through react-responsive's internal polyfill), so this stub is
-// actually consulted, unlike stubbing matchMedia against a library that
-// captures its own reference at import time.
+// Deterministic matchMedia stub; the hook calls window.matchMedia directly, so the stub is consulted.
 function stubMatchMedia(matches: boolean) {
   window.matchMedia = vi.fn().mockImplementation((query: string) => ({
     matches,
@@ -46,10 +43,7 @@ describe('useSSRSafeMediaQuery', () => {
   });
 
   it('never touches window.matchMedia on the server snapshot, even when matchMedia is unavailable', () => {
-    // Simulates a real SSR environment, where window.matchMedia doesn't
-    // exist at all — this is the actual property that prevents the
-    // hydration mismatch: getServerSnapshot is a hardcoded `false`, not a
-    // best-effort guess that happens to also work without a real window.
+    // No window.matchMedia, as in SSR: getServerSnapshot is a hardcoded `false`, which prevents the hydration mismatch.
     const original = window.matchMedia;
     // @ts-expect-error -- deliberately simulating an environment with no matchMedia
     delete window.matchMedia;

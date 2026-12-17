@@ -12,7 +12,6 @@ import ReceivedRequestsTable from '@/app/components/dashboard/received-requests-
 import SentRequestsTable, { type SentRequestRow } from '@/app/components/dashboard/sent-requests-table';
 import FavoritesScrollCard from '@/app/components/dashboard/favorites-scroll-card';
 
-// ─── Server-only section cards ────────────────────────────────────────────────
 
 function SectionCard({ title, children, rightButton }: { title: string; children: React.ReactNode, rightButton?: React.ReactNode }) {
   return (
@@ -202,7 +201,6 @@ function MyListingsCard() {
   );
 }
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function DashboardPage() {
   const received = MOCK_MATCH_REQUESTS.filter((r) => r.ownerId === CURRENT_USER_ID);

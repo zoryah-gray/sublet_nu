@@ -1,11 +1,11 @@
-// Utillity functions
-//
-
 import { useSyncExternalStore } from 'react';
 import type { Sublet, SubletStatus } from '@sublet-nu/shared/types';
 
-// ─── Date formatting ──────────────────────────────────────────────────────────
-
+/**
+ * Formats an ISO date string for display, e.g. "Mar 5, 2026".
+ * Input: `dateStr` (string), `locale` (string, default 'en-US')
+ * Returns: `string`: the formatted date
+ */
 export function formatDateToLocal(
   dateStr: string,
   locale: string = 'en-US',
@@ -20,9 +20,11 @@ export function formatDateToLocal(
   return formatter.format(date);
 }
 
-// ─── Relative timestamps ──────────────────────────────────────────────────────
-
-/** Returns a human-readable relative time string, e.g. "5m ago", "2h ago", "3d ago". */
+/**
+ * Relative time such as "5m ago", "2h ago", "3d ago".
+ * Input: `iso` (string): ISO timestamp
+ * Returns: `string`: the relative time
+ */
 export function relativeTime(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
   const m = Math.floor(diff / 60_000);
@@ -32,9 +34,11 @@ export function relativeTime(iso: string): string {
   return `${Math.floor(h / 24)}d ago`;
 }
 
-// ─── String helpers ───────────────────────────────────────────────────────────
-
-/** Computes avatar initials from a display name — first letter of first + last word. */
+/**
+ * Avatar initials from the first letters of the first and last words of a name.
+ * Input: `name` (string)
+ * Returns: `string`: the initials, or '?' when blank
+ */
 export function toInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return '?';
@@ -42,13 +46,15 @@ export function toInitials(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-/** Returns true if the email belongs to a Northwestern domain. */
+/**
+ * Checks for a northwestern.edu domain or subdomain.
+ * Input: `email` (string)
+ * Returns: `boolean`
+ */
 export function isNorthwesternEmail(email: string): boolean {
   const domain = email.toLowerCase().split('@').pop() ?? '';
   return domain === 'northwestern.edu' || domain.endsWith('.northwestern.edu');
 }
-
-// ─── Media file validation ────────────────────────────────────────────────────
 
 export const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/avif']);
 export const ALLOWED_VIDEO_TYPES = new Set(['video/mp4', 'video/webm', 'video/ogg', 'video/quicktime']);
@@ -57,7 +63,11 @@ export const MAX_VIDEO_BYTES     = 100 * 1024 * 1024; // 100 MB
 
 export type FileValidationError = { file: string; reason: string };
 
-/** Validates a FileList against allowed media types and size limits. */
+/**
+ * Splits a FileList into files that pass the media type and size limits and per-file errors.
+ * Input: `files` (FileList)
+ * Returns: `{ valid: File[]; errors: FileValidationError[] }`
+ */
 export function validateMediaFiles(files: FileList): { valid: File[]; errors: FileValidationError[] } {
   const valid: File[] = [];
   const errors: FileValidationError[] = [];
@@ -82,12 +92,10 @@ export function validateMediaFiles(files: FileList): { valid: File[]; errors: Fi
   return { valid, errors };
 }
 
-// ─── Sublet status ────────────────────────────────────────────────────────────
-
 /**
- * Computes the display label for a sublet from its stored visibility fields.
- * Returns null for 'deleted' — callers rendering a list should skip it rather
- * than render a fake status.
+ * Display status for a sublet from its stored visibility fields.
+ * Input: `sublet` (Pick<Sublet, 'displayStatus' | 'isDraft'>)
+ * Returns: `SubletStatus | null`: null for 'deleted', which list callers should skip
  */
 export function deriveSubletStatus(
   sublet: Pick<Sublet, 'displayStatus' | 'isDraft'>,
@@ -100,23 +108,21 @@ export function deriveSubletStatus(
   }
 }
 
-// ─── Path Functions ───────────────────────────────────────────────────────────
-
-/** Returns true when pathname matches or is a sub-route of href. */
+/**
+ * Whether a nav link is active: an exact match, or a sub-route of href (dashboard and home match exactly).
+ * Input: `href` (string), `pathname` (string)
+ * Returns: `boolean`
+ */
 export function isActive(href: string, pathname: string): boolean {
   if (href === '/' || href === '/dashboard') return pathname === href;
   return pathname === href || pathname.startsWith(href + '/');
 }
 
-// ─── SSR-safe media query ───────────────────────────────────────────────────────
-
 /**
- * SSR-safe media query hook. Takes a raw CSS media query string, e.g.
- * '(min-width: 1024px)'. Uses useSyncExternalStore rather than a
- * useState+useEffect mounted-gate: React calls getServerSnapshot during SSR
- * and hydration's first pass, and getSnapshot afterward, so server and
- * client agree on the first paint without a manual setState call inside an
- * Effect (react-hooks/set-state-in-effect — see .claude/docs/react-state.md).
+ * Tracks a CSS media query without a hydration mismatch: the server and first client pass read false.
+ * useSyncExternalStore replaces a mounted-gate Effect (react-hooks/set-state-in-effect).
+ * Input: `query` (string): e.g. '(min-width: 1024px)'
+ * Returns: `boolean`: whether the query matches
  */
 export function useSSRSafeMediaQuery(query: string): boolean {
   return useSyncExternalStore(
@@ -129,21 +135,20 @@ export function useSSRSafeMediaQuery(query: string): boolean {
     () => false,
   );
 }
-// ─── Data Saver ────────────────────────────────────────────────────────────────
 
-// navigator.connection (Network Information API) is Chromium-only and missing
-// from TypeScript's DOM lib, hence the local type.
+// navigator.connection is Chromium-only and missing from TypeScript's DOM lib, hence the local type.
 type NetworkInformationLike = EventTarget & { saveData?: boolean };
 
+/**
+ * Returns: `NetworkInformationLike | undefined`: navigator.connection, where the browser has it
+ */
 function getConnection(): NetworkInformationLike | undefined {
   return (navigator as Navigator & { connection?: NetworkInformationLike }).connection;
 }
 
 /**
- * True when the user has turned on Data Saver (the browser's Save-Data
- * signal), or their OS/browser reports prefers-reduced-data. Browsers that
- * support neither (Safari, Firefox) always read false, so heavy media loads
- * as normal there. Server snapshot is false, matching useSSRSafeMediaQuery.
+ * Whether Data Saver or prefers-reduced-data is on. Browsers with neither (Safari, Firefox) read false.
+ * Returns: `boolean`: false on the server, matching useSSRSafeMediaQuery
  */
 export function useSaveData(): boolean {
   return useSyncExternalStore(

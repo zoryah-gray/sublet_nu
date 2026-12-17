@@ -72,7 +72,6 @@ function validateStep2(data: ListingFormData): Record<string, string> {
   return errors;
 }
 
-// ─── Helper components ────────────────────────────────────────────────────────
 
 function FieldGroup({
   label,
@@ -144,7 +143,6 @@ function ReviewRow({ label, value }: { label: string; value: React.ReactNode }) 
   );
 }
 
-// ─── Main form ────────────────────────────────────────────────────────────────
 
 interface ListingFormProps {
   mode: 'new' | 'edit';

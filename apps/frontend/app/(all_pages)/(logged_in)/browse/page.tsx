@@ -1,7 +1,4 @@
-// Server component — no 'use client'.
-// Reads searchParams, filters and paginates server-side, then passes the
-// resulting card grid to BrowseFiltersClient as children.  The client island
-// handles all interactivity and re-renders this page by pushing new URL params.
+// Filters and paginates server-side from searchParams; the card grid goes to BrowseFiltersClient as children.
 import { Suspense } from 'react';
 import SubletCard from '@/app/components/sublet/sublet-card';
 import BrowseFiltersClient from './browse-filters-client';
@@ -13,12 +10,8 @@ import type { Term, TermBadge } from '@sublet-nu/shared/types';
 import { getOfferedTerms, parseTermParam } from '@/app/lib/academic-terms';
 import { toPublicSublet } from '@/app/lib/util-address';
 
-// ─── Price histogram (server-side) ───────────────────────────────────────────
 //
-// Computed once per request from the listing prices.
-// When a real DB is connected, replace this with a single aggregation query
-// (e.g. SELECT MAX(price), histogram_agg(price, 20) FROM listings).
-// The client never touches raw listing data — only these three derived values.
+// Price slider ceiling and histogram, computed per request. Replace with one aggregation query once the DB is connected.
 
 const BUCKET_COUNT = 20;
 
@@ -37,9 +30,7 @@ function computePriceHistogram(prices: number[]) {
   return { dataMaxPrice, priceBuckets, bucketMax, bucketWidth };
 }
 
-// ─── Map placeholder (static, server-rendered) ────────────────────────────────
 
-// ─── Param parsing ────────────────────────────────────────────────────────────
 
 /** The client-safe part of a term: no dates needed to render a chip. */
 function toBadge({ id, quarter, label }: Term): TermBadge {
@@ -67,7 +58,6 @@ function parseFilters(
   };
 }
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default async function BrowsePage({
   searchParams,
@@ -76,7 +66,6 @@ export default async function BrowsePage({
 }) {
   const params = await searchParams;
 
-  // Compute histogram data from all listings (future: single DB aggregation query).
   const { dataMaxPrice, priceBuckets, bucketMax, bucketWidth } =
     computePriceHistogram(MOCK_SUBLETS.map((s) => s.monthlyRent));
 

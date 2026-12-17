@@ -7,12 +7,20 @@ export interface PkceSession {
   nonce: string;
 }
 
-/** Serializes the session for its cookie. Input: session. Output: cookie value. */
+/**
+ * Serializes the session for its cookie.
+ * Input: `session` (PkceSession)
+ * Returns: `string`: cookie value
+ */
 export function encodePkceCookie(session: PkceSession): string {
   return Buffer.from(JSON.stringify(session)).toString('base64url');
 }
 
-/** Parses the cookie value. Input: raw value. Output: session, or null if missing or malformed. */
+/**
+ * Parses the cookie value.
+ * Input: `value` (string | undefined)
+ * Returns: `PkceSession | null`: session, or null if missing or malformed
+ */
 export function decodePkceCookie(value: string | undefined): PkceSession | null {
   if (!value) return null;
   try {

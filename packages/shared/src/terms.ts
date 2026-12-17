@@ -17,7 +17,11 @@ import type { AcademicCalendarYear, Quarter, Term, TermBadge, TermSelectionResul
 
 type Anchor = Exclude<keyof AcademicCalendarYear, 'academicYear'>;
 
-/** Shifts an ISO date by whole days (UTC, so no DST drift). */
+/**
+ * Shifts an ISO date by whole days (UTC, so no DST drift).
+ * Input: `iso` (string), `days` (number)
+ * Returns: `string`: 'YYYY-MM-DD'
+ */
 function addDays(iso: string, days: number): string {
   const date = new Date(`${iso}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);
@@ -25,9 +29,9 @@ function addDays(iso: string, days: number): string {
 }
 
 /**
- * Shifts an ISO date by whole years, clamping Feb 29 to Feb 28 the way
- * Postgres `date + interval '1 year'` does (JS Date would roll to Mar 1), so
- * year-long checks agree between TypeScript and SQL.
+ * Shifts an ISO date by whole years, clamping Feb 29 to Feb 28 like Postgres `date + interval '1 year'` (JS Date rolls to Mar 1), so year-long checks agree with SQL.
+ * Input: `iso` (string), `years` (number)
+ * Returns: `string`: 'YYYY-MM-DD'
  */
 function addYears(iso: string, years: number): string {
   const [year, month, day] = iso.split('-').map(Number);
@@ -36,7 +40,11 @@ function addYears(iso: string, years: number): string {
   return `${year + years}-${pad(month)}-${pad(Math.min(day, lastDayOfMonth))}`;
 }
 
-/** Days in the overlap of two [start, end) ranges; 0 when they don't overlap. */
+/**
+ * Days in the overlap of two [start, end) ranges.
+ * Input: `aStart`, `aEnd`, `bStart`, `bEnd` (string, ISO dates)
+ * Returns: `number`: 0 when they don't overlap
+ */
 function overlapDays(aStart: string, aEnd: string, bStart: string, bEnd: string): number {
   const start = aStart > bStart ? aStart : bStart;
   const end = aEnd < bEnd ? aEnd : bEnd;
@@ -44,13 +52,10 @@ function overlapDays(aStart: string, aEnd: string, bStart: string, bEnd: string)
 }
 
 /**
- * Builds the ordered, contiguous term list from calendar rows, projecting any
- * missing anchor — or whole missing year, up to `throughAcademicYear` — from
- * the previous year + 1 year. Terms before the earliest row are left out.
- *
- * Building stops before the first term whose start isn't before its end
- * (e.g. Spring exams typo'd past Sep 1, which no per-row CHECK relates to the
- * next Fall): an inverted term would break the contiguity every rule relies on.
+ * Builds the ordered, contiguous term list, projecting any missing anchor or year (up to `throughAcademicYear`) from the previous year + 1 year.
+ * Stops before the first term whose start isn't before its end (e.g. Spring exams typo'd past Sep 1): an inverted term would break the contiguity every rule relies on.
+ * Input: `calendar` (AcademicCalendarYear[]), `options` ({ throughAcademicYear?: number })
+ * Returns: `Term[]`: in calendar order; terms before the earliest row are left out
  */
 export function buildTerms(calendar: AcademicCalendarYear[], options: { throughAcademicYear?: number } = {}): Term[] {
   if (calendar.length === 0) return [];
@@ -59,7 +64,7 @@ export function buildTerms(calendar: AcademicCalendarYear[], options: { throughA
   const firstYear = Math.min(...years);
   const lastYear = Math.max(...years, options.throughAcademicYear ?? -Infinity);
 
-  /** The anchor for `year`, or the previous year's + 1 year when it isn't entered. */
+  // The anchor for `year`, or the previous year's + 1 year when it isn't entered.
   const anchor = (year: number, key: Anchor): string | null => {
     if (year < firstYear) return null;
     const value = byYear.get(year)?.[key];
@@ -82,8 +87,7 @@ export function buildTerms(calendar: AcademicCalendarYear[], options: { throughA
       ['Summer', springEnd && addDays(springEnd, 1), nextFallStart],
     ];
     for (const [quarter, start, end] of bounds) {
-      // Unresolvable bounds only occur in the earliest row (nothing to project
-      // from): skip until the list starts, then stop rather than leave a gap.
+      // Unresolvable bounds only occur in the earliest row (nothing to project from): skip until the list starts, then stop rather than leave a gap.
       if (!start || !end) {
         if (terms.length > 0) return terms;
         continue;
@@ -105,23 +109,30 @@ export function buildTerms(calendar: AcademicCalendarYear[], options: { throughA
 }
 
 /**
- * Terms for everything a user can see on `today`: built two academic years
- * ahead, so a calendar that hasn't been updated still yields (projected)
- * current and upcoming terms, and every offered term has its same-quarter
- * neighbor one year later for the year-long rule.
+ * Terms for everything a user can see on `today`, built two academic years ahead so a stale calendar still yields projected terms and every offered term has its same-quarter neighbor a year later.
+ * Input: `calendar` (AcademicCalendarYear[]), `today` (string, ISO date)
+ * Returns: `Term[]`
  */
 export function buildTermsForDate(calendar: AcademicCalendarYear[], today: string): Term[] {
   return buildTerms(calendar, { throughAcademicYear: Number(today.slice(0, 4)) + 2 });
 }
 
-/** Terms a user can filter on: the current one through the end of the next academic year. */
+/**
+ * Terms a user can filter on: the current one through the end of the next academic year.
+ * Input: `terms` (Term[]), `today` (string, ISO date)
+ * Returns: `Term[]`
+ */
 export function offeredTerms(terms: Term[], today: string): Term[] {
   const current = terms.find((term) => term.end > today);
   if (!current) return [];
   return terms.filter((term) => term.end > today && term.academicYear <= current.academicYear + 1);
 }
 
-/** Whether a lease's move-out falls in the year-long window around its 1-year anniversary. */
+/**
+ * Whether a lease's move-out falls in the year-long window around its 1-year anniversary.
+ * Input: `startDate`, `endDate` (string, ISO dates; endDate is move-out)
+ * Returns: `boolean`
+ */
 export function isYearLong(startDate: string, endDate: string): boolean {
   const anniversary = addYears(startDate, 1);
   return endDate >= addDays(anniversary, -YEAR_LONG_WINDOW_DAYS.before)
@@ -129,10 +140,9 @@ export function isYearLong(startDate: string, endDate: string): boolean {
 }
 
 /**
- * The terms a listing [startDate, endDate) — endDate being move-out — counts:
- * every term with at least MIN_TERM_OVERLAP_DAYS of overlap, except that a
- * year-long lease counting the same quarter at both ends keeps only the end
- * with more days (earlier on a tie).
+ * The terms a listing [startDate, endDate) counts: every term with at least MIN_TERM_OVERLAP_DAYS of overlap, except a year-long lease counting a quarter at both ends keeps only the end with more days (earlier on a tie).
+ * Input: `startDate`, `endDate` (string, ISO dates), `terms` (Term[])
+ * Returns: `Term[]`
  */
 function countedTerms(startDate: string, endDate: string, terms: Term[]): Term[] {
   const days = new Map(terms.map((term) => [term, overlapDays(startDate, endDate, term.start, term.end)]));
@@ -144,39 +154,45 @@ function countedTerms(startDate: string, endDate: string, terms: Term[]): Term[]
     && (days.get(other)! > days.get(term)! || (days.get(other) === days.get(term) && other.start < term.start))));
 }
 
-/** Ids of every term the listing counts, in calendar order. */
+/**
+ * Ids of every term the listing counts.
+ * Input: `startDate`, `endDate` (string, ISO dates), `terms` (Term[])
+ * Returns: `string[]`: in calendar order
+ */
 export function coveredTermIds(startDate: string, endDate: string, terms: Term[]): string[] {
   return countedTerms(startDate, endDate, terms).map((term) => term.id);
 }
 
-/** Badges for every term the listing counts, in calendar order. */
+/**
+ * Badges for every term the listing counts.
+ * Input: `startDate`, `endDate` (string, ISO dates), `terms` (Term[])
+ * Returns: `TermBadge[]`: in calendar order
+ */
 export function termBadges(startDate: string, endDate: string, terms: Term[]): TermBadge[] {
   return countedTerms(startDate, endDate, terms).map(({ id, quarter, label }) => ({ id, quarter, label }));
 }
 
-/** Whether a listing counts every term of a validated, contiguous selection. */
+/**
+ * Whether a listing counts every term of a validated, contiguous selection.
+ * Input: `startDate`, `endDate` (string, ISO dates), `selection` (Term[]), `terms` (Term[])
+ * Returns: `boolean`
+ */
 export function matchesTermSelection(startDate: string, endDate: string, selection: Term[], terms: Term[]): boolean {
   if (selection.length === 0) return false;
   const counted = new Set(countedTerms(startDate, endDate, terms).map((term) => term.id));
   return selection.every((term) => counted.has(term.id));
 }
 
+// Derivation of termSelectionBounds, with N = MIN_TERM_OVERLAP_DAYS, first term [fs, fe), last term [ks, ke), listing [s, e) (e = move-out):
+// - covers the first term <=> s <= fe - N, e >= fs + N, e - s >= N
+// - covers the last term <=> e >= ks + N (s <= ke - N already follows); a continuous listing then covers every term between.
+// - year-long exclusion: the first term is dropped iff the same quarter one year later has strictly more days; the last term iff
+//   the same quarter one year earlier has at least as many. Only the ends of a ~1-year lease can repeat a quarter.
+// Verified against matchesTermSelection by a property test over 80k+ cases.
 /**
- * matchesTermSelection rewritten as plain bounds plus one year-long exclusion,
- * which is what searchSublets sends to SQL: comparisons on lower()/upper() get
- * real planner estimates from the expression statistics in 1793123266286,
- * where overlap arithmetic doesn't.
- *
- * Derivation, with N = MIN_TERM_OVERLAP_DAYS, first term [fs, fe), last term
- * [ks, ke), listing [s, e) (e = move-out):
- * - covers the first term ⇔ s ≤ fe − N, e ≥ fs + N, e − s ≥ N
- * - covers the last term  ⇔ e ≥ ks + N (s ≤ ke − N already follows), and a
- *   continuous listing then covers every term between.
- * - year-long exclusion: the first term is dropped iff the same quarter one
- *   year later has strictly more days; the last term iff the same quarter one
- *   year earlier has at least as many. Only the ends of a ~1-year lease can
- *   repeat a quarter, so only the selection's ends can be dropped.
- * Verified against matchesTermSelection by a property test over 80k+ cases.
+ * matchesTermSelection rewritten as plain bounds plus one year-long exclusion, which is what searchSublets sends to SQL (lower()/upper() comparisons get planner estimates from the statistics in 1793123266286).
+ * Input: `selection` (Term[]), `terms` (Term[])
+ * Returns: `{ startOnOrBefore, moveOutOnOrAfter, minNights, firstNextYear?, lastPrevYear? }`: date bounds plus the same-quarter terms a year later/earlier
  */
 export function termSelectionBounds(selection: Term[], terms: Term[]): {
   startOnOrBefore: string;
@@ -197,14 +213,14 @@ export function termSelectionBounds(selection: Term[], terms: Term[]): {
 }
 
 /**
- * Checks untrusted term ids (from the URL) against the offered terms: a
- * non-empty list of known, distinct ids forming one contiguous run. Returns
- * the terms sorted in calendar order.
+ * Checks untrusted term ids (from the URL) against the offered terms: a non-empty list of known, distinct ids forming one contiguous run.
+ * Input: `ids` (unknown), `offered` (Term[])
+ * Returns: `TermSelectionResult`: the terms in calendar order, or the failed rule
  */
 export function validateTermSelection(ids: unknown, offered: Term[]): TermSelectionResult {
   if (!Array.isArray(ids)) return { ok: false, reason: 'not-a-list' };
   if (ids.length === 0) return { ok: false, reason: 'empty' };
-  // A valid selection can't be longer than what's offered; don't scan a huge one.
+  // A valid selection can't be longer than what's offered, so don't scan a huge one.
   if (ids.length > offered.length) return { ok: false, reason: 'too-many' };
   const positions: number[] = [];
   for (const id of ids) {

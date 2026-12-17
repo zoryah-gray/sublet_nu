@@ -28,7 +28,6 @@ export default function FavoritesPage() {
     );
   }, [favorites, query]);
 
-  // Reset to page 1 whenever the search query changes
   const handleQueryChange = (value: string) => {
     setQuery(value);
     setPage(1);

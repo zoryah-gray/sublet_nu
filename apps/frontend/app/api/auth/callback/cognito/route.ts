@@ -9,7 +9,8 @@ import { verifyAccessToken } from '@/app/lib/auth/tokens';
 /**
  * OAuth callback. Exchanges the code for tokens, verifies the access token, sets the
  * session cookies and redirects to a freshly built /browse URL (no query or fragment).
- * Input: GET ?code&state (or ?error). Output: redirect to /browse, or /login?error=<code> with no token cookies.
+ * Input: `request` (NextRequest): GET ?code&state (or ?error)
+ * Returns: `NextResponse`: redirect to /browse, or /login?error=<code> with no token cookies
  */
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const config = getAuthConfig();

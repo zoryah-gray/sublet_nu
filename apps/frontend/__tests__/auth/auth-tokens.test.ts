@@ -29,7 +29,11 @@ vi.mock('next/headers', () => ({
 const LOGIN_URL = 'http://localhost:3000/login';
 const LOGGED_IN_DIR = path.join(__dirname, '../../app/(all_pages)/(logged_in)');
 
-/** First URL segments under a directory, looking through (route groups). Input: dir. Output: segment names. */
+/**
+ * First URL segments under a directory, looking through (route groups).
+ * Input: `dir` (string)
+ * Returns: `string[]`: segment names
+ */
 function urlSegments(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
@@ -71,7 +75,11 @@ const COOKIE_NAME_BYTES = '__Host-subletnu-access'.length;
 
 let sizePrivateKey: CryptoKey;
 
-/** Signs claims the way Cognito does (RS256, 2048-bit key, 44-char kid). Input: claims. Output: JWT. */
+/**
+ * Signs claims the way Cognito does (RS256, 2048-bit key, 44-char kid).
+ * Input: `claims` (JWTPayload)
+ * Returns: `Promise<string>`: JWT
+ */
 function signSized(claims: JWTPayload): Promise<string> {
   return new SignJWT(claims).setProtectedHeader({ kid: `${'k'.repeat(43)}=`, alg: 'RS256' }).sign(sizePrivateKey);
 }

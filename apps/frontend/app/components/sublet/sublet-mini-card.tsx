@@ -1,4 +1,3 @@
-// Server component — no 'use client'.
 // Only the heart button (CardFavoriteButton) is a client island.
 import Link from 'next/link';
 import { CURRENT_USER_ID } from '@/app/lib/mock-data';

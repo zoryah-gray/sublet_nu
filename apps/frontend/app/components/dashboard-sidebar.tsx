@@ -36,7 +36,10 @@ const NAV_LINKS = [
   { name: 'Settings', href: '/settings', Outline: Cog6ToothIcon, Solid: CogSolid },
 ];
 
-/** Dashboard navigation plus the signed-in user's footer. Input: user from getSessionUser(), passed by the server layout. */
+/**
+ * Dashboard navigation plus the signed-in user's footer.
+ * Input: `options` ({ user: SessionUser | null })
+ */
 export default function DashboardSidebar({ user }: { user: SessionUser | null }) {
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);

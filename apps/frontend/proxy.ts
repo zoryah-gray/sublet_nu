@@ -16,7 +16,11 @@ export const PROTECTED_SEGMENTS = new Set([
   'api', 'browse', 'dashboard', 'favorites', 'listings', 'messages', 'profile', 'requests', 'settings', 'sublet',
 ]);
 
-/** True if the path needs a session. Input: URL pathname. Output: boolean. */
+/**
+ * True if the path needs a session.
+ * Input: `pathname` (string)
+ * Returns: `boolean`
+ */
 export function requiresSession(pathname: string): boolean {
   if (PUBLIC_PATHS.has(pathname)) return false;
   return PROTECTED_SEGMENTS.has(pathname.split('/')[1]);
@@ -25,9 +29,9 @@ export function requiresSession(pathname: string): boolean {
 /**
  * Optimistic session gate, run before every matched request
  *
- * Input: request. 
- * Output: continue (public or unknown paths, or a valid session, optionally with
- * refreshed cookies) or redirect to /login.
+ * Input: `request` (NextRequest)
+ * Returns: `NextResponse`: continue (public or unknown paths, or a valid session, optionally with
+ * refreshed cookies) or redirect to /login
  * Not the only check: Server Actions and data reads verify the session themselves (app/lib/dal.ts).
  */
 export async function proxy(request: NextRequest): Promise<NextResponse> {

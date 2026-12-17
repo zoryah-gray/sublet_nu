@@ -1,8 +1,6 @@
 'use client';
 
-// All browse interactivity lives here so the page shell and card grid can be
-// server-rendered. The card grid is passed as `children` from the server page;
-// React preserves the server-rendered HTML and only hydrates this island.
+// Client island: the card grid arrives as server-rendered `children`, so only this component hydrates.
 
 import { useState, useEffect, useCallback, useTransition, useRef } from 'react';
 import Link from 'next/link';
@@ -32,11 +30,8 @@ import type { TermBadge } from '@sublet-nu/shared/types';
 import { nextTermSelection } from '@/app/lib/academic-terms';
 import { useSaveData, useSSRSafeMediaQuery } from '@/app/lib/utils';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
-
 type PlaceType = 'entire' | 'private';
 
-// Filters serialised in the URL (drive server-side filtering).
 export interface UrlFilters {
   query: string;
   /** Validated, contiguous term selection (parseTermParam), in calendar order. */
@@ -45,8 +40,6 @@ export interface UrlFilters {
   maxPrice: number;
   sortOrder: SortOrder;
 }
-
-// ─── Constants ────────────────────────────────────────────────────────────────
 
 const QUARTER_COLORS: Record<Quarter, { on: string; off: string }> = {
   Fall:   { on: 'bg-amber-500 text-white border-amber-500',   off: 'border-amber-200 text-amber-700 hover:bg-amber-50' },
@@ -60,8 +53,11 @@ const PLACE_TYPES: { value: PlaceType; label: string; description: string }[] = 
   { value: 'private', label: 'Private room',  description: 'Your own room, plus some shared common spaces' },
 ];
 
-// ─── URL helpers ──────────────────────────────────────────────────────────────
-
+/**
+ * Applies filter updates to the current query string, resetting to page 1 unless `page` is set.
+ * Input: `pathname` (string), `current` (URLSearchParams), `updates` (Partial<Record<string, string | undefined>>)
+ * Returns: `string`: the new URL
+ */
 function buildUrl(
   pathname: string,
   current: URLSearchParams,
@@ -80,8 +76,7 @@ function buildUrl(
   return p.size ? `${pathname}?${p.toString()}` : pathname;
 }
 
-// ─── Sub-components ───────────────────────────────────────────────────────────
-
+/** Bar histogram of listing prices with the selected range highlighted. */
 function PriceHistogram({
   minPrice,
   maxPrice,
@@ -111,9 +106,9 @@ function PriceHistogram({
   );
 }
 
+/** Dollar input clamped to min/max, committed on blur or Enter. */
 function PriceInput({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void }) {
-  // While focused: show `draft` so the user can type freely.
-  // While blurred: show prop `value` so slider moves and resets are reflected.
+  // Focused shows `draft` so typing is free; blurred shows `value` so slider moves and resets show.
   const [focused, setFocused] = useState(false);
   const [draft,   setDraft]   = useState('');
 
@@ -140,8 +135,7 @@ function PriceInput({ label, value, min, max, onChange }: { label: string; value
   );
 }
 
-// ─── Filter sidebar panel ─────────────────────────────────────────────────────
-
+/** Filter panel: price range and sort, quarters and dates, place type, and reset. */
 function FilterSidebar({
   filters,
   offeredTerms,
@@ -171,8 +165,7 @@ function FilterSidebar({
 }) {
   const [calendarOpen, setCalendarOpen] = useState(false);
 
-  // Local price state so the slider and histogram respond instantly during drag.
-  // The URL (and server re-render) only updates on onValueCommit (mouse/touch up).
+  // Local so the slider and histogram follow the drag; the URL only updates on onValueCommit.
   const [localMin, setLocalMin] = useState(filters.minPrice);
   const [localMax, setLocalMax] = useState(filters.maxPrice);
 
@@ -354,31 +347,23 @@ function FilterSidebar({
   );
 }
 
-// ─── Main export ──────────────────────────────────────────────────────────────
-
 interface BrowseFiltersClientProps {
-  /** Current filter values derived from URL params by the server page. */
   currentFilters: UrlFilters;
   /** Terms the quarter filter offers (current through next academic year), computed server-side. */
   offeredTerms: TermBadge[];
-  /** Total matching listings (computed server-side). */
   totalCount: number;
-  /** Current page number (1-based, computed server-side). */
   currentPage: number;
   /** Max price computed from all listings — determines slider ceiling. */
   dataMaxPrice: number;
-  /** Pre-computed histogram bucket counts (length = number of buckets). */
   priceBuckets: number[];
   /** Max count in any bucket (for normalising bar heights). */
   bucketMax: number;
-  /** Width of each price bucket in dollars. */
   bucketWidth: number;
-  /** All filtered sublets (unpaginated) passed to the map. */
   sublets: PublicSublet[];
-  /** Server-rendered card grid (or empty state) passed as children. */
   children: React.ReactNode;
 }
 
+/** Browse page controls (filters, chips, pagination, map) wrapped around the server-rendered card grid. */
 export default function BrowseFiltersClient({
   currentFilters,
   offeredTerms,
@@ -398,21 +383,17 @@ export default function BrowseFiltersClient({
   const mainRef  = useRef<HTMLElement>(null);
 
   const isDesktop = useSSRSafeMediaQuery('(min-width: 1024px)');
-  // Data Saver: the desktop sidebar map would otherwise load tiles on page
-  // load, so it waits for an explicit tap. On mobile the Map toggle already is
-  // that tap, so it loads straight away.
+  // Data Saver: the desktop map waits for a tap instead of loading tiles on page load; on mobile the Map toggle is that tap.
   const saveData = useSaveData();
   const [mapRequested, setMapRequested] = useState(false);
 
-  // UI-only state (not serialised to URL)
   const [showFilters, setShowFilters] = useState(false);
   const [dateRange, setDateRange] = useState<DateRange | undefined>(undefined);
   const [placeType, setPlaceType] = useState<PlaceType | undefined>(undefined);
   const [selectedSublet, setSelectedSublet] = useState<PublicSublet | null>(null);
   const [mobileView, setMobileView] = useState<'list' | 'map'>('list');
 
-  // Local query for the search input so keystrokes don't trigger navigation on
-  // every character. We debounce and then push to the URL.
+  // Local so keystrokes don't navigate; a debounce pushes it to the URL.
   const [localQuery, setLocalQuery] = useState(currentFilters.query);
 
   // Keep localQuery in sync when the server sends new currentFilters (e.g. on
@@ -433,7 +414,6 @@ export default function BrowseFiltersClient({
     [router, pathname, params],
   );
 
-  // Debounce: push query to URL 350 ms after the user stops typing.
   useEffect(() => {
     const t = setTimeout(() => {
       if (localQuery !== currentFilters.query) {
@@ -441,7 +421,7 @@ export default function BrowseFiltersClient({
       }
     }, 350);
     return () => clearTimeout(t);
-  // Only re-run when localQuery changes, NOT when currentFilters.query changes.
+  // Runs on localQuery only; including currentFilters.query would echo URL updates back.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [localQuery]);
 
@@ -452,7 +432,6 @@ export default function BrowseFiltersClient({
     startTransition(() => router.push(pathname));
   };
 
-  // ── Active chips (URL-driven filters only) ──────────────────────────────────
   type Chip = { key: string; category: string; label: string; onRemove: () => void };
   const chips: Chip[] = [];
 
@@ -482,7 +461,6 @@ export default function BrowseFiltersClient({
   const hasChips = chips.length > 0;
   const filtersActive = hasChips || showFilters;
 
-  // ── Pagination helpers ──────────────────────────────────────────────────────
   const goToPage = (p: number) => {
     startTransition(() => {
       router.push(buildUrl(pathname, params, { page: p > 1 ? String(p) : undefined }));
@@ -490,7 +468,6 @@ export default function BrowseFiltersClient({
     });
   };
 
-  // ── Map marker click: show bottom sheet on mobile map view, scroll to card otherwise ─
   const handleMarkerClick = useCallback((sublet: PublicSublet) => {
     setSelectedSublet(sublet);
     if (mobileView === 'map') return;
@@ -500,8 +477,7 @@ export default function BrowseFiltersClient({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sublets, currentPage, mobileView]);
 
-  // Scroll to card after selection, re-fires when currentPage changes so
-  // cross-page clicks work once the new cards arrive from the server.
+  // Re-fires on currentPage so a cross-page click scrolls once the new cards arrive.
   useEffect(() => {
     if (!selectedSublet) return;
     document.getElementById(`card-${selectedSublet.id}`)
