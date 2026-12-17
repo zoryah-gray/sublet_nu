@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
-import type { MatchRequest, MatchStatus } from '@/app/lib/definitions';
+import type { MatchRequest, MatchStatus } from '@sublet-nu/shared/types';
 import { MATCH_STATUS_STYLES, MATCH_STATUS_LABELS } from '@/app/lib/definitions';
 import ConfirmDialog from '@/app/components/confirm-dialog';
 import { relativeTime } from '@/app/lib/utils';

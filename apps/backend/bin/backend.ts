@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 import * as cdk from 'aws-cdk-lib/core';
-import { BackendStack } from '../lib/backend-stack';
+import { BudgetAlertsStack } from '../lib/budget-alerts-stack';
 import { DataStack } from '../lib/data-stack';
 import { AuthStack, DeployEnvironment } from '../lib/auth-stack';
 import { MigrationStack } from '../lib/migration-stack';
-import { BootstrapMigratorRoleStack } from '../lib/bootstrap-migrator-role-stack';
-import { UsersTableCheckStack } from '../lib/users-table-check-stack';
-import { TestUserResetStack } from '../lib/test-user-reset-stack';
+import { BootstrapMigratorRoleStack } from '../lib/one-time-stacks/bootstrap-migrator-role-stack';
+import { UsersTableCheckStack } from '../lib/one-time-stacks/users-table-check-stack';
+import { TestUserResetStack } from '../lib/one-time-stacks/test-user-reset-stack';
+import { ApiStack } from '../lib/api-stack';
 import { MonitoringStack } from '../lib/monitoring-stack';
 import { ReconcileStack } from '../lib/reconcile-stack';
-import { RoleSettingsStack } from '../lib/role-settings-stack';
+import { RoleSettingsStack } from '../lib/one-time-stacks/role-settings-stack';
 
 const app = new cdk.App();
 
@@ -18,7 +19,7 @@ const app = new cdk.App();
 // from the CLI credentials in use.
 const env: cdk.Environment = { account: process.env.CDK_DEFAULT_ACCOUNT, region: 'us-east-2' };
 
-const backend = new BackendStack(app, 'BackendStack', { env });
+const backend = new BudgetAlertsStack(app, 'BackendStack', { env });
 
 // Required, no default: a missing value must not deploy dev settings (gmail
 // sign-ups, localhost callbacks) into the production account.
@@ -35,7 +36,7 @@ new MigrationStack(app, `SubletNU-Migration-${environment}`, {
   dbInstance: data.dbInstance,
 });
 
-// ONE-TIME, destroy after use (see lib/bootstrap-migrator-role-stack.ts). Only in
+// ONE-TIME, destroy after use (see lib/one-time-stacks/bootstrap-migrator-role-stack.ts). Only in
 // the app with -c bootstrapMigrator=true, so `cdk deploy --all` (CI) never recreates it.
 if (app.node.tryGetContext('bootstrapMigrator') === 'true') {
   new BootstrapMigratorRoleStack(app, `SubletNU-BootstrapMigratorRole-${environment}`, {
@@ -52,14 +53,25 @@ const auth = new AuthStack(app, `SubletNU-Auth-${environment}`, {
   dbInstance: data.dbInstance,
 });
 
+const api = new ApiStack(app, `SubletNU-Api-${environment}`, {
+  env,
+  vpc: data.vpc,
+  dbInstance: data.dbInstance,
+  userPool: auth.userPool,
+  userPoolClient: auth.userPoolClient,
+});
+
 new MonitoringStack(app, `SubletNU-Monitoring-${environment}`, {
   env,
   alertsTopic: backend.billingAlertsTopic,
   dbInstance: data.dbInstance,
   provisionUserFn: auth.provisionUserFn,
   provisionUserLogGroup: auth.provisionUserLogGroup,
+  preTokenGenerationFn: auth.preTokenGenerationFn,
   userPool: auth.userPool,
   userPoolClient: auth.userPoolClient,
+  httpApi: api.httpApi,
+  usersLogGroup: api.usersLogGroup,
 });
 
 // Permanent and read-only; scripts/reconcile-users.sh invokes it (monthly in CI).
@@ -69,7 +81,7 @@ new ReconcileStack(app, `SubletNU-Reconcile-${environment}`, {
   dbInstance: data.dbInstance,
 });
 
-// ONE-TIME, destroy after use (see lib/role-settings-stack.ts). Only in the app
+// ONE-TIME, destroy after use (see lib/one-time-stacks/role-settings-stack.ts). Only in the app
 // with -c roleSettings=true, so `cdk deploy --all` (CI) never creates it.
 if (app.node.tryGetContext('roleSettings') === 'true') {
   new RoleSettingsStack(app, `SubletNU-RoleSettings-${environment}`, {
@@ -79,7 +91,7 @@ if (app.node.tryGetContext('roleSettings') === 'true') {
   });
 }
 
-// THROWAWAY, destroy after use (see lib/users-table-check-stack.ts). Only in the
+// THROWAWAY, destroy after use (see lib/one-time-stacks/users-table-check-stack.ts). Only in the
 // app with -c usersTableCheck=true, so `cdk deploy --all` (CI) never creates it.
 if (app.node.tryGetContext('usersTableCheck') === 'true') {
   new UsersTableCheckStack(app, `SubletNU-UsersTableCheck-${environment}`, {
@@ -90,7 +102,7 @@ if (app.node.tryGetContext('usersTableCheck') === 'true') {
   });
 }
 
-// THROWAWAY, DEV ONLY, destroy after use (see lib/test-user-reset-stack.ts). Only in
+// THROWAWAY, DEV ONLY, destroy after use (see lib/one-time-stacks/test-user-reset-stack.ts). Only in
 // the app with -c testUserReset=true; the stack itself throws for prod.
 if (app.node.tryGetContext('testUserReset') === 'true') {
   new TestUserResetStack(app, `SubletNU-TestUserReset-${environment}`, {

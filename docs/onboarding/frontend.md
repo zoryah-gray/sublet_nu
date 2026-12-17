@@ -20,7 +20,7 @@ Verify it took with `ls -la apps/frontend/.env.local`: it should show as a symli
 - **Real Cognito sessions** guard every route except `/`, `/login`, `/robots.txt` and the `/api/auth/*` handlers (see Auth below). Ownership logic still uses the mock `CURRENT_USER_ID = 'user-jon'` until the repository layer exists (Day 6).
 - **Crawlers:** `app/robots.ts` serves `Disallow: /` for every user agent (advisory; the login wall is the real control).
 - **S3 images (planned)** load from the bucket's own domain and never pass through `proxy.ts`. Protect them with a private bucket + presigned URLs issued after `requireSession()`; if routed through `next/image`, restrict `images.remotePatterns` to the bucket and don't optimize presigned URLs (see auth-walkthrough §3.1).
-- Shared domain types come from `packages/shared`, re-exported through `app/lib/definitions.ts`.
+- Shared domain types come from `packages/shared` by subpath (`@sublet-nu/shared/types`).
 
 ## Structure
 
@@ -33,7 +33,7 @@ Verify it took with `ls -la apps/frontend/.env.local`: it should show as a symli
 | `app/actions/` | Server Actions (each calls `requireSession()` first) |
 | `proxy.ts` | Session gate before every matched request |
 | `app/components/` | Client components and UI pieces, grouped by feature |
-| `app/lib/` | `definitions.ts` (types), `utils.ts`, `mock-data.ts`, address privacy helpers (`util-address.ts`) |
+| `app/lib/` | `definitions.ts` (frontend-only style maps and form shapes), `utils.ts`, `mock-data.ts`, address privacy helpers (`util-address.ts`) |
 
 Rules: server components by default, small `'use client'` islands, and never pass another student's exact address to a client component (`toPublicSublet`). Details are in `.claude/plans/PLAN.md` §2.
 

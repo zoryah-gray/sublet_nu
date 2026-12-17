@@ -6,9 +6,8 @@ const CA_BUNDLE_URL = new URL('./rds-global-bundle.pem', import.meta.url);
 const MASTER_CONNECT_TIMEOUT_MS = 5000;
 
 /**
- * TLS options for pg, equivalent to psycopg2's sslmode=verify-full in utils.get_db_connection:
- * the server cert must chain to the bundled RDS CA and match the hostname.
- * Output: pg `ssl` config.
+ * TLS options for pg, equivalent to psycopg2's sslmode=verify-full in utils.get_db_connection: the server cert must chain to the bundled RDS CA and match the hostname.
+ * Returns: pg `ssl` config
  */
 export function sslOptions() {
   return {
@@ -18,9 +17,8 @@ export function sslOptions() {
 }
 
 /**
- * A pg client that logs in as the RDS master user, with the credentials read from
- * the RDS-generated secret (DB_SECRET_ARN). For the one-time stacks only.
- * Output: unconnected pg.Client. Throws if the secret can't be read.
+ * A pg client that logs in as the RDS master user with credentials from the RDS-generated secret (DB_SECRET_ARN). One-time stacks only; throws if the secret can't be read.
+ * Returns: `pg.Client`: unconnected
  */
 export async function masterClient() {
   const response = await new SecretsManagerClient({}).send(
@@ -39,9 +37,9 @@ export async function masterClient() {
 }
 
 /**
- * Runs static [label, sql] steps in one transaction; nothing is kept if one fails.
- * Input: connected client, steps, onStep(label) called before each step so the
- * caller can say which one failed. The caller rolls back on error.
+ * Runs static [label, sql] steps in one transaction; the caller rolls back on error.
+ * Input: `client` (connected pg.Client), `steps` ([label, sql][]), `onStep` (called with the label before each step so the caller can say which failed)
+ * Returns: `Promise<void>`
  */
 export async function runSteps(client, steps, onStep) {
   await client.query('BEGIN');
@@ -53,8 +51,9 @@ export async function runSteps(client, steps, onStep) {
 }
 
 /**
- * The only parts of an error that are safe to log or return: its message can
- * carry statement text or row values. Input: any thrown value. Output: { pgcode, errorType }.
+ * The only parts of an error safe to log or return (its message can carry statement text or row values).
+ * Input: `error` (unknown)
+ * Returns: `{ pgcode, errorType }`
  */
 export function describeError(error) {
   return { pgcode: error?.code ?? 'none', errorType: error?.constructor?.name ?? 'Error' };

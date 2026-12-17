@@ -5,20 +5,13 @@ import { createPortal } from 'react-dom';
 import Image from 'next/image';
 import { XMarkIcon, ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 
-// ─── Constants ────────────────────────────────────────────────────────────────
-
-// 5-slot featured layout (≥5 images): 2 left | 1 center large | 2 right
-// When total > FEATURED_CAPACITY the last slot (bottom-right) becomes "+N more".
+// Featured layout (5+ images): 2 left, 1 large center, 2 right; past capacity the last slot becomes "+N more".
 const FEATURED_CAPACITY = 5;
 
-// Simple masonry (<5 images): generic multi-column natural-height grid.
+// Masonry layout (under 5 images).
 const MASONRY_CAPACITY = 8;
 
-// ─── Image dimension lookup ───────────────────────────────────────────────────
-// Width/height are needed so Next.js Image reserves the correct aspect-ratio
-// box before the asset loads (prevents CLS). In production these values come
-// from the database — written once at upload time, O(1) per render thereafter.
-
+// Width and height let next/image reserve the aspect-ratio box before load (no layout shift).
 const STOCK_SIZES: Record<string, { w: number; h: number }> = {
   'pexels-artbovich-6447384.jpg':             { w: 1263, h: 843  },
   'pexels-artbovich-7019016.jpg':             { w: 1260, h: 840  },
@@ -34,8 +27,6 @@ function sizeOf(src: string) {
   const filename = src.split('/').pop() ?? '';
   return STOCK_SIZES[filename] ?? { w: 1200, h: 800 };
 }
-
-// ─── Masonry helpers (used for <5 images) ────────────────────────────────────
 
 function optimalCols(n: number, maxCols = 4): number {
   if (n <= 1) return 1;
@@ -63,8 +54,6 @@ function buildColumns<T>(items: T[], numCols: number): T[][] {
 }
 
 type MasonrySlot = { src: string; w: number; h: number; isMore: boolean; originalIdx: number };
-
-// ─── Shared cell sub-component ────────────────────────────────────────────────
 
 function GalleryCell({
   src,
@@ -126,8 +115,6 @@ function GalleryCell({
   );
 }
 
-// ─── Component ────────────────────────────────────────────────────────────────
-
 interface ImageGalleryProps {
   images: string[];
   title: string;
@@ -162,7 +149,6 @@ export default function ImageGallery({ images, title }: ImageGalleryProps) {
 
   const openAt = (idx: number) => { setActiveIdx(idx); setOpen(true); };
 
-  // ── Lightbox modal (portal escapes overflow:hidden ancestors) ──────────────
   const modal = typeof document !== 'undefined' && open && createPortal(
     <div
       className="fixed inset-0 z-9999 bg-black/90 flex items-center justify-center p-4"
@@ -213,17 +199,11 @@ export default function ImageGallery({ images, title }: ImageGalleryProps) {
     document.body
   );
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // FEATURED LAYOUT (≥ 5 images)
-  // ─────────────────────────────────────────────────────────────────────────
-  //   Mobile:  featured top full-width, 4 small images in 2×2 below
-  //   Desktop: 1fr left col (2 stacked) | 2fr center (featured) | 1fr right col (2 stacked)
-  // ═══════════════════════════════════════════════════════════════════════════
+  // Mobile: featured image full-width over a 2×2 grid. Desktop: 1fr left | 2fr center | 1fr right.
   if (total >= FEATURED_CAPACITY) {
     const hasMore    = total > FEATURED_CAPACITY;
     const moreCount  = total - (FEATURED_CAPACITY - 1);
-    // 5 slots: indices 0→top-left, 1→bottom-left, 2→featured-center, 3→top-right, 4→bottom-right
-    // When hasMore, slot 4 is a "+N more" button showing images[4] as background.
+    // Slots: 0 top-left, 1 bottom-left, 2 featured center, 3 top-right, 4 bottom-right (the "+N more" button when hasMore).
     const srcs = images.slice(0, FEATURED_CAPACITY);
 
     return (
@@ -308,9 +288,6 @@ export default function ImageGallery({ images, title }: ImageGalleryProps) {
     );
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // SIMPLE MASONRY (< 5 images) — natural image heights, balanced columns
-  // ═══════════════════════════════════════════════════════════════════════════
   const hasMoreM    = total > MASONRY_CAPACITY;
   const visibleCnt  = hasMoreM ? MASONRY_CAPACITY - 1 : total;
 

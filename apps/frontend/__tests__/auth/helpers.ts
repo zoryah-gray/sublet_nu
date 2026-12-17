@@ -35,14 +35,22 @@ export function stubAuthEnv(): void {
 /** Current time in whole seconds (respects fake timers). */
 export const nowSeconds = (): number => Math.floor(Date.now() / 1000);
 
-/** Signs a token with the Cognito key (or the attacker key). Input: claims, options. Output: compact JWT. */
+/**
+ * Signs a token with the Cognito key (or the attacker key).
+ * Input: `claims` (JWTPayload), `options` ({ attacker?: boolean })
+ * Returns: `Promise<string>`: compact JWT
+ */
 async function sign(claims: JWTPayload, { attacker = false } = {}): Promise<string> {
   return new SignJWT(claims)
     .setProtectedHeader({ alg: 'RS256', kid: KID })
     .sign(attacker ? attackerKeys.privateKey : cognitoKeys.privateKey);
 }
 
-/** Cognito-shaped access token. Input: claim overrides. Output: JWT. */
+/**
+ * Cognito-shaped access token.
+ * Input: `overrides` (JWTPayload), `options` ({ attacker?: boolean })
+ * Returns: `Promise<string>`: JWT
+ */
 export function accessToken(overrides: JWTPayload = {}, options?: { attacker?: boolean }): Promise<string> {
   const iat = nowSeconds();
   return sign(
@@ -51,7 +59,11 @@ export function accessToken(overrides: JWTPayload = {}, options?: { attacker?: b
   );
 }
 
-/** Cognito-shaped ID token. Input: claim overrides (e.g. nonce), options. Output: JWT. */
+/**
+ * Cognito-shaped ID token.
+ * Input: `overrides` (JWTPayload), `options` ({ attacker?: boolean })
+ * Returns: `Promise<string>`: JWT
+ */
 export function idToken(overrides: JWTPayload = {}, options?: { attacker?: boolean }): Promise<string> {
   const iat = nowSeconds();
   return sign({
@@ -60,7 +72,11 @@ export function idToken(overrides: JWTPayload = {}, options?: { attacker?: boole
   }, options);
 }
 
-/** Re-encodes a JWT's payload without re-signing it. Input: token, claim changes. Output: tampered JWT. */
+/**
+ * Re-encodes a JWT's payload without re-signing it.
+ * Input: `token` (string), `changes` (JWTPayload)
+ * Returns: `string`: tampered JWT
+ */
 export function tamperPayload(token: string, changes: JWTPayload): string {
   const [header, payload, signature] = token.split('.');
   const claims = JSON.parse(Buffer.from(payload, 'base64url').toString());
@@ -73,8 +89,9 @@ export interface FetchCall {
 }
 
 /**
- * Replaces global fetch with a fake Cognito. Input: token-endpoint responder.
- * Output: the recorded calls (JWKS fetches included).
+ * Replaces global fetch with a fake Cognito.
+ * Input: `onToken` (function): token-endpoint responder
+ * Returns: `FetchCall[]`: the recorded calls (JWKS fetches included)
  */
 export function stubCognitoFetch(onToken: (body: URLSearchParams) => Response | Promise<Response> = () => new Response(null, { status: 500 })): FetchCall[] {
   const calls: FetchCall[] = [];
@@ -93,7 +110,11 @@ export function stubCognitoFetch(onToken: (body: URLSearchParams) => Response | 
 export const tokenCalls = (calls: FetchCall[]): FetchCall[] =>
   calls.filter((c) => c.url === `${TEST_ENV.COGNITO_DOMAIN}/oauth2/token`);
 
-/** Finds the Set-Cookie line for a cookie name. Input: headers, name. Output: line or undefined. */
+/**
+ * Finds the Set-Cookie line for a cookie name.
+ * Input: `headers` (Headers), `name` (string)
+ * Returns: `string | undefined`: line or undefined
+ */
 export function setCookieLine(headers: Headers, name: string): string | undefined {
   return headers.getSetCookie().find((line) => line.startsWith(`${name}=`));
 }

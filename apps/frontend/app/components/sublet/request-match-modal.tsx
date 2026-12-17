@@ -32,7 +32,6 @@ export default function RequestMatchModal({
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
-  // Check if current user already has a request for this sublet
   const existingRequest = MOCK_MATCH_REQUESTS.find(
     (r) => r.subletId === subletId && r.requesterId === CURRENT_USER_ID
   );

@@ -15,7 +15,11 @@ const client = new Client({ connectionString: databaseUrl });
 const EVANSTON = { lat: 42.0565, lng: -87.6753 };
 const MANHATTAN = { lat: 40.8075, lng: -73.9626 };
 
-/** Inserts a user on the campus for an email domain. Output: users.id. */
+/**
+ * Inserts a user on the campus for an email domain.
+ * Input: `domain` (string)
+ * Returns: `Promise<string>`: users.id
+ */
 async function insertOwner(domain: string): Promise<string> {
   return (await insertUser(client, `${randomName('campus.test')}@${domain}`)).id;
 }

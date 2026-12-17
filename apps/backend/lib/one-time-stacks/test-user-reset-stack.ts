@@ -1,13 +1,10 @@
-// ============================================================================
 // THROWAWAY STACK, DEV ONLY. DESTROY AFTER USE.
-// ============================================================================
 // Deploy with -c testUserReset=true, run scripts/reset-test-user.sh <email>, then:
 //   npx cdk destroy SubletNU-TestUserReset-dev -c environment=dev -c testUserReset=true
 // Destroy BEFORE removing this stack from bin/backend.ts: it imports Data stack exports.
 //
 // Self-contained like UsersTableCheckStack (own utils layer copy, own role-name
 // constant), so it never blocks an Auth or Migration deploy.
-// ============================================================================
 
 import * as cdk from 'aws-cdk-lib';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
@@ -18,9 +15,9 @@ import { execSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { Construct } from 'constructs';
-import type { DeployEnvironment } from './auth-stack';
-import { DB_NAME } from './data-stack';
-import { functionLogGroup } from './function-log-group';
+import type { DeployEnvironment } from '../auth-stack';
+import { DB_NAME } from '../data-stack';
+import { functionLogGroup } from '../lambda-helpers';
 
 export interface TestUserResetStackProps extends cdk.StackProps {
   environment: DeployEnvironment;
@@ -28,8 +25,8 @@ export interface TestUserResetStackProps extends cdk.StackProps {
   dbInstance: rds.DatabaseInstance;
 }
 
-const CHECKS_DIR = path.join(__dirname, '../functions/checks');
-const LAYER_DIR = path.join(__dirname, '../functions/layer');
+const CHECKS_DIR = path.join(__dirname, '../../functions/checks');
+const LAYER_DIR = path.join(__dirname, '../../functions/layer');
 const PACKAGING_JUNK = ['**/__pycache__', '**/*.pyc', '**/.DS_Store'];
 const HANDLER_FILE = 'users_delete_one.py';
 // Owns users; app_user has no DELETE grant (lib/migration-stack.ts uses the same name).

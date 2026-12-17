@@ -18,14 +18,22 @@ const second = new Client({ connectionString: databaseUrl });
 const observer = new Client({ connectionString: databaseUrl });
 const created: string[] = [];
 
-/** Calls ensure_user on a client and records the sub for cleanup. Output: users.id. */
+/**
+ * Calls ensure_user on a client and records the sub for cleanup.
+ * Input: `client` (Client), `sub` (string), `email` (string), `fullName` (string | null)
+ * Returns: `Promise<string>`: users.id
+ */
 async function ensureUser(client: Client, sub: string, email: string, fullName: string | null = null): Promise<string> {
   created.push(sub);
   const result = await client.query<{ id: string }>('SELECT ensure_user($1, $2, $3) AS id', [sub, email, fullName]);
   return result.rows[0].id;
 }
 
-/** The users row for a sub. Output: display_name, email, full_name, campus domain. */
+/**
+ * The users row for a sub.
+ * Input: `sub` (string)
+ * Returns: display_name, email, full_name, campus domain
+ */
 async function rowFor(sub: string) {
   const result = await observer.query<{ display_name: string; email: string; full_name: string | null; email_domain: string }>(
     `SELECT u.display_name, u.email, u.full_name, c.email_domain

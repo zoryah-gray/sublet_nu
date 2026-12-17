@@ -1,11 +1,5 @@
-/**
- * Notification bell tests.
- *
- * Architecture note: NotificationsProvider lives in the root layout, so all
- * NavBar instances across pages share the same notification state. Tests
- * simulate "navigation" by re-rendering a new NavBar inside the same provider
- * — matching what happens in the real app.
- */
+// NotificationsProvider lives in the root layout, so NavBars on every page share one state;
+// tests simulate navigation by re-rendering a NavBar inside the same provider.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
@@ -14,7 +8,6 @@ import React from 'react';
 import { NotificationsProvider } from '@/app/context/notifications';
 import NavBar from '@/app/components/navbar';
 
-// ─── Mocks ────────────────────────────────────────────────────────────────────
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/browse',
@@ -27,7 +20,6 @@ vi.mock('next/link', () => ({
   ),
 }));
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function renderWithProvider(ui: React.ReactElement) {
   return render(<NotificationsProvider>{ui}</NotificationsProvider>);
@@ -37,7 +29,6 @@ function renderWithProvider(ui: React.ReactElement) {
 function renderTwoPages() {
   const user = userEvent.setup();
 
-  // Provider is the single source of truth across pages
   const utils = render(
     <NotificationsProvider>
       <div data-testid="page-root">
@@ -59,7 +50,6 @@ function renderTwoPages() {
   return { ...utils, user, renavigateToNewPage };
 }
 
-// ─── Tests ────────────────────────────────────────────────────────────────────
 
 describe('NavBar — notification bell', () => {
   beforeEach(() => {
@@ -79,13 +69,10 @@ describe('NavBar — notification bell', () => {
     const user = userEvent.setup();
     renderWithProvider(<NavBar />);
 
-    // Red dot initially present
     expect(screen.getByTestId('notif-dot')).toHaveAttribute('data-state', 'unread');
 
-    // Open the bell popover
     await user.click(screen.getByRole('button', { name: /notifications/i }));
 
-    // Dot should now be gray (seen state)
     await waitFor(() => {
       const dot = screen.getByTestId('notif-dot');
       expect(dot).toHaveAttribute('data-state', 'seen');
@@ -98,22 +85,18 @@ describe('NavBar — notification bell', () => {
     const user = userEvent.setup();
     renderWithProvider(<NavBar />);
 
-    // Open popover
     await user.click(screen.getByRole('button', { name: /notifications/i }));
 
-    // Find the first notification's dismiss button
     const dismissButtons = await screen.findAllByRole('button', { name: /dismiss notification/i });
     expect(dismissButtons.length).toBeGreaterThan(0);
     const firstTitle = screen.getAllByRole('listitem')[0].querySelector('p')?.textContent;
 
     await user.click(dismissButtons[0]);
 
-    // The dismissed notification should be gone; others still present
     await waitFor(() => {
       if (firstTitle) {
         expect(screen.queryByText(firstTitle)).not.toBeInTheDocument();
       }
-      // At least one notification remains
       expect(screen.getAllByRole('listitem').length).toBeGreaterThanOrEqual(1);
     });
   });
@@ -124,7 +107,6 @@ describe('NavBar — notification bell', () => {
 
     await user.click(screen.getByRole('button', { name: /notifications/i }));
 
-    // Dismiss every notification one by one
     let buttons = await screen.findAllByRole('button', { name: /dismiss notification/i });
     while (buttons.length > 0) {
       await user.click(buttons[0]);
@@ -133,7 +115,6 @@ describe('NavBar — notification bell', () => {
       });
     }
 
-    // No dot at all
     expect(screen.queryByTestId('notif-dot')).not.toBeInTheDocument();
   });
 
@@ -153,16 +134,13 @@ describe('NavBar — notification bell', () => {
   it('after opening bell on browse page (red → gray), dot stays gray on a different page', async () => {
     const { user, renavigateToNewPage } = renderTwoPages();
 
-    // Open bell → marks all read → gray dot
     await user.click(screen.getByRole('button', { name: /notifications/i }));
     await waitFor(() =>
       expect(screen.getByTestId('notif-dot')).toHaveAttribute('data-state', 'seen')
     );
 
-    // Navigate (re-render NavBar within same provider)
     renavigateToNewPage();
 
-    // Still gray — context preserved
     await waitFor(() => {
       const dot = screen.getByTestId('notif-dot');
       expect(dot).toHaveAttribute('data-state', 'seen');
@@ -173,19 +151,15 @@ describe('NavBar — notification bell', () => {
   it('after clearing all notifications on dashboard, navigating to another page shows no notifications', async () => {
     const { user, renavigateToNewPage } = renderTwoPages();
 
-    // Open bell
     await user.click(screen.getByRole('button', { name: /notifications/i }));
-    // Clear all
     await user.click(await screen.findByRole('button', { name: /clear all/i }));
 
     await waitFor(() =>
       expect(screen.queryByTestId('notif-dot')).not.toBeInTheDocument()
     );
 
-    // Simulate navigating to another page — NavBar remounts but shares provider
     renavigateToNewPage();
 
-    // No dot on the new page
     await waitFor(() => {
       expect(screen.queryByTestId('notif-dot')).not.toBeInTheDocument();
     });

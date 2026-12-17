@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import type { MatchRequest } from '@/app/lib/definitions';
+import type { MatchRequest } from '@sublet-nu/shared/types';
 import { MATCH_STATUS_STYLES, MATCH_STATUS_LABELS } from '@/app/lib/definitions';
 import { relativeTime } from '@/app/lib/utils';
 import MessagePreview from '@/app/components/message-preview';

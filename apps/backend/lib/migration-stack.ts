@@ -7,8 +7,8 @@ import * as rds from 'aws-cdk-lib/aws-rds';
 import { Construct } from 'constructs';
 import { DeployEnvironment } from './auth-stack';
 import { DB_NAME } from './data-stack';
-import { functionLogGroup } from './function-log-group';
-import { MIGRATION_FUNCTIONS_RUNTIME, migrationFunctionCode } from './migration-function-code';
+import { MIGRATION_FUNCTIONS_RUNTIME, migrationFunctionCode } from './admin-function-helpers';
+import { functionLogGroup } from './lambda-helpers';
 
 export interface MigrationStackProps extends cdk.StackProps {
   environment: DeployEnvironment;
@@ -17,7 +17,7 @@ export interface MigrationStackProps extends cdk.StackProps {
 }
 
 // Postgres role the runner logs in as. Created once by the bootstrap stack
-// (lib/bootstrap-migrator-role-stack.ts); CREATE on schema public only.
+// (lib/one-time-stacks/bootstrap-migrator-role-stack.ts); CREATE on schema public only.
 const DB_MIGRATOR_USER = 'migrator_role';
 
 /**

@@ -9,7 +9,9 @@ export type AccessTokenResult =
 const keySets = new Map<string, JWTVerifyGetKey>();
 
 /**
- * Cognito's JWKS for the pool, cached per server instance. Input: config. Output: key resolver.
+ * Cognito's JWKS for the pool, cached per server instance.
+ * Input: `config` (AuthConfig)
+ * Returns: `JWTVerifyGetKey`: key resolver
  * Refetches early only for an unknown `kid`, at most once per cooldown, so forged `kid`s can't cause a fetch storm.
  */
 export function cognitoKeySet(config: AuthConfig): JWTVerifyGetKey {
@@ -33,7 +35,9 @@ function isOurAccessToken(claims: JWTPayload | undefined, config: AuthConfig): b
 }
 
 /**
- * Verifies a Cognito access token. Input: token, config. Output: valid (with claims), expired, or invalid.
+ * Verifies a Cognito access token.
+ * Input: `token` (string), `config` (AuthConfig)
+ * Returns: valid (with claims), expired, or invalid
  * Cognito access tokens have no `aud`; `client_id` is their audience. `expired` means
  * correctly signed and issued for this client with exp ≤ now, the only case that may refresh.
  */
@@ -54,7 +58,8 @@ export async function verifyAccessToken(token: string, config: AuthConfig): Prom
 
 /**
  * Verifies an ID token read back from its cookie (fresh logins are checked in cognito.ts).
- * Input: token, config. Output: claims. Throws on any failure, including expiry.
+ * Input: `token` (string), `config` (AuthConfig)
+ * Returns: `JWTPayload`: claims. Throws on any failure, including expiry
  */
 export async function verifyIdToken(token: string, config: AuthConfig): Promise<JWTPayload> {
   const { payload } = await jwtVerify(token, cognitoKeySet(config), {

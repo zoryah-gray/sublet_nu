@@ -4,15 +4,9 @@ import * as sns from 'aws-cdk-lib/aws-sns';
 import * as subscriptions from 'aws-cdk-lib/aws-sns-subscriptions';
 import * as budgets from 'aws-cdk-lib/aws-budgets';
 import { Construct } from 'constructs';
-// import * as sqs from 'aws-cdk-lib/aws-sqs';
 
-/**
- * This stack is for the backend resources of the SubletNU project. It includes AWS Budgets and SNS topics for billing alerts, 
- * The stack is designed to be deployed in 
- * the AWS account associated with the SubletNU project.
- */
-export class BackendStack extends cdk.Stack {
-  // Also the destination for MonitoringStack's CloudWatch alarms.
+/** Billing guardrails: four AWS Budgets scoped to the Project tag and the SNS topic they publish to, which also receives MonitoringStack's CloudWatch alarms. */
+export class BudgetAlertsStack extends cdk.Stack {
   readonly billingAlertsTopic: sns.Topic;
 
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
@@ -122,11 +116,6 @@ export class BackendStack extends cdk.Stack {
         costFilters: projectCostFilter,
       },
       notificationsWithSubscribers: [notification('FORECASTED', 100)],
-    });    
-
-    
-
-   
-
+    });
   }
 }

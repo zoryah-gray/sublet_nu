@@ -17,7 +17,7 @@
 |---|---|
 | Frontend | All v1 pages built on **mock data** (`app/lib/mock-data.ts`); auth simulated with `CURRENT_USER_ID = 'user-jon'` |
 | Frontend hosting | **Vercel Hobby** (ADR 4) |
-| Shared types | `packages/shared` (`Sublet`, `Quarter`, `SubletDisplayStatus`), re-exported via `app/lib/definitions.ts` |
+| Shared types | `packages/shared/src/types.ts`, imported as `@sublet-nu/shared/types` (no barrel) |
 | Database | Schema + 4 migrations (`apps/backend/db/migrations/`, node-pg-migrate, raw SQL only — ADR 6); runs in local docker and CI only. **No deployed RDS, no repository layer, no app code reads Postgres yet** |
 | AWS (CDK) | Only billing guardrails deployed: SNS alert topic + 4 budgets ($10/$25/$50 actual, $30 forecast). `apps/backend/functions/*` are empty placeholders |
 | CI | `ci-frontend.yml` (typecheck, lint, vitest, build) · `ci-backend.yml` (typecheck, migrate up → down-all → up, jest DB tests) |
@@ -145,7 +145,7 @@ app/components/
   (root)       navbar, nav-sidebar, dashboard-sidebar, search-bar, pagination,
                skeletons, confirm-dialog, loading-spinner, notification-banner, …
 components/ui/ shadcn primitives + vendored map.tsx (shadcn-map)
-app/lib/       definitions.ts, mock-data.ts, utils.ts (client hooks OK),
+app/lib/       definitions.ts (frontend-only styles and form shapes), mock-data.ts, utils.ts (client hooks OK),
                util-address.ts (server-safe: no React imports)
 ```
 
@@ -158,7 +158,7 @@ app/lib/       definitions.ts, mock-data.ts, utils.ts (client hooks OK),
 Sources of truth — read these, don't copy them here (an inline copy drifted before):
 
 - **Schema:** `apps/backend/db/migrations/` builds it; `apps/backend/db/schema.sql` is the hand-maintained snapshot after the latest migration (verified identical on PR #9); `apps/backend/db/erd.md`.
-- **Types:** `packages/shared/src/index.ts` (`Sublet` etc.), re-exported + frontend-only types in `app/lib/definitions.ts` (`PublicSublet`, `ListingFormData`, `MessageMedia`, …).
+- **Types and constants:** `packages/shared/src/types.ts` (`Sublet`, `PublicSublet`, `MatchRequest`, `User`, …) and `constants.ts`, imported as `@sublet-nu/shared/types` / `/constants` / `/terms` / `/utils` (no barrel). Frontend-only style maps and form/props shapes stay in `app/lib/definitions.ts`.
 - **Conventions:** `.claude/docs/sql.md`, `.claude/docs/migrations.md`.
 
 Notable decisions so far:
@@ -245,10 +245,15 @@ Next candidates (order to be decided — each needs its own plan/branch per CLAU
 - `[~]` **Index optimization** — current branch `index-optimization`. Composite index column order must be justified (sql.md); `EXPLAIN (ANALYZE, BUFFERS)` for queries on tables > ~1,000 rows.
 - `[ ]` **Match state machine** in `MatchRepository` — transitions in a row-locked transaction; withdraw becomes a real `→ cancelled` transition (fixes §7).
 - `[~]` **Auth** — branch `implement-authentication`, ADR 8: Cognito + Google-only + Code/PKCE (replaces the NextAuth plan). Backend done in CDK (not deployed): `SubletNU-Data-<env>` (VPC + RDS) and `SubletNU-Auth-<env>` (user pool, PreSignUp domain gate, PostConfirmation provisioning, utils Layer). Frontend done (security-audited 11/01/26, re-audited 11/18/26; Next 16.4.6; all stacks pinned to us-east-2): Google-only `/login`, `/api/auth/{login,callback/cognito,logout}`, `proxy.ts` (hand-rolled `jose` sessions, 5-day cookies, silent refresh), DAL + first Server Action, password/email-change UI removed. Still to do (Day 6): replace `CURRENT_USER_ID` in ownership logic (`docs/onboarding/frontend.md`). Prod domain: `northwestern.edu` and any subdomain (`u.`, `alum.`, ...). Every `(logged_in)` route, including `/browse`, requires a session. Tests: `docs/onboarding/backend.md` § Tests. Auth env keys are in `.env.example`.
-- `[ ]` **AWS backend per ADR 4** — RDS (private subnet), Lambda, API Gateway via CDK. API and business-logic Lambdas are TypeScript; Cognito triggers and identity tooling stay Python (ADR 11). Cost estimate per resource before provisioning; explicit log retention. `postgis` is created as master by the one-time bootstrap stack, so `migrator_role` doesn't need `rds_superuser`.
+- `[~]` **AWS backend per ADR 4** — branch `feature/api-auth-session-api-gateway` (HANDOFF 2): `SubletNU-Api-<env>` (HTTP API + native JWT authorizer as default, stage throttle 10 rps / burst 10, `UsersFn` reserved concurrency 10 = 10 of the 60-connection budget), `GET /users/me`, `requireAccessToken`, `db/pool.ts` (`getPool`, `max: 1`), session resolution (fast path → `ensure_user` → separate `deleted_at` check), ADR 10's `409 account_conflict`, Pre Token Generation V2_0 (email/name in the access token), API 5xx + Pre Token error alarms. ADR 12 proposed, decision pending. Not deployed. Remaining: data routes on the repository layer. RDS (private subnet), Lambda, API Gateway via CDK. API and business-logic Lambdas are TypeScript; Cognito triggers and identity tooling stay Python (ADR 11). Cost estimate per resource before provisioning; explicit log retention. `postgis` is created as master by the one-time bootstrap stack, so `migrator_role` doesn't need `rds_superuser`.
 - `[ ]` **Photo upload** — presigned S3 URLs (scoped prefix, short expiry, size-limited); revisit image width/height at that point.
 - `[ ]` **Messaging** — persisted + polling (ADR 3); WebSockets in v2.
 - `[ ]` **Notifications** — fan-out in application code (schema.sql notes why not triggers); email via SES later.
+- `[ ]` **Quality Gates agent** — a dedicated Claude Code subagent (not the implementer) whose job is running `.claude/docs/quality-verification.md`'s checklist plus the `subletnu-security-review`/`iac-review` skills as an independent review pass, separate from whoever writes the code — to be designed in its own session, after `feature/api-auth-session-api-gateway` ships.
+- `[ ]` **ADR 12 decision** — fill in Decision outcome (token relay is implemented; the ADR is `proposed`).
+- `[ ]` **API post-deploy checks** — run `apps/backend/scripts/api-smoke.sh` on dev; sustained load just above 10 rps to confirm 429s come from Gateway, not Lambda throttling.
+- `[ ]` **Erasure tombstone** — `ensure_user` should refuse a sub whose row was erased; today only the runbook order (disable Cognito user first) prevents resurrection.
+- `[ ]` **Cognito UserAuthentication quota alarm** — sign-ins and token refreshes (and so the Pre Token trigger) share a 120 RPS default; nothing alarms on it yet.
 
 ---
 

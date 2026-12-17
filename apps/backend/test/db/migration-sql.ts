@@ -8,7 +8,8 @@ const MIGRATIONS_DIR = path.join(__dirname, '../../db/migrations');
  * The SQL a migration's up or down passes to pgm.sql, so DB tests run the real
  * migration text instead of a copy. Runs in a child Node process because Jest
  * (ts-jest, CommonJS) can't import the .mjs migration directly.
- * Input: migration file name, 'up' | 'down'. Output: the concatenated SQL.
+ * Input: `file` (string), `direction` ('up' | 'down')
+ * Returns: `string`: the concatenated SQL
  */
 export function migrationSql(file: string, direction: 'up' | 'down'): string {
   const script = `

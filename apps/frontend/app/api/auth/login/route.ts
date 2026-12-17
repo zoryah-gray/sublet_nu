@@ -7,7 +7,7 @@ import { encodePkceCookie } from '@/app/lib/auth/pkce';
 /**
  * Starts sign-in: stores fresh state/verifier/nonce in a 10-minute cookie and
  * redirects to Cognito's hosted UI, which forwards straight to Google.
- * Input: none. Output: redirect to Cognito /oauth2/authorize.
+ * Returns: `NextResponse`: redirect to Cognito /oauth2/authorize
  */
 export async function GET(): Promise<NextResponse> {
   const config = getAuthConfig();

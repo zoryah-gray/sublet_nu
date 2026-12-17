@@ -33,7 +33,11 @@ pytestmark = pytest.mark.skipif(
 
 
 def required_env(name: str) -> str:
-    """Returns an env var or fails loudly. Input: name. Output: value."""
+    """Returns an env var or fails loudly.
+
+    Input: `name` (str)
+    Returns: `str`: value
+    """
     value = os.environ.get(name)
     if not value:
         raise RuntimeError(f'{name} is required for the sandbox integration tests')
@@ -41,17 +45,21 @@ def required_env(name: str) -> str:
 
 
 def jwt_claims(token: str) -> dict:
-    """
-    Decodes a JWT payload without verifying it. 
-    Input: token 
-    Output: claims dict
+    """Decodes a JWT payload without verifying it.
+
+    Input: `token` (str)
+    Returns: `dict`: the claims
     """
     payload = token.split('.')[1]
     return json.loads(base64.urlsafe_b64decode(payload + '=' * (-len(payload) % 4)))
 
 
 def call_api(token: str) -> tuple[int, str]:
-    """GETs SANDBOX_API_URL with a bearer token. Input: token. Output: (status, body)."""
+    """GETs SANDBOX_API_URL with a bearer token.
+
+    Input: `token` (str)
+    Returns: `tuple[int, str]`: (status, body)
+    """
     request = urllib.request.Request(os.environ['SANDBOX_API_URL'], headers={'Authorization': token})
     try:
         with urllib.request.urlopen(request, timeout=10) as response:

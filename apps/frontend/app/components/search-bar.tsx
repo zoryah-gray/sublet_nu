@@ -1,7 +1,7 @@
 'use client';
 
 import { MagnifyingGlassIcon, XMarkIcon } from '@heroicons/react/24/outline';
-import { MAX_SEARCH_LENGTH } from '@sublet-nu/shared';
+import { MAX_SEARCH_LENGTH } from '@sublet-nu/shared/constants';
 import { cn } from '@/lib/utils';
 
 interface SearchBarProps {

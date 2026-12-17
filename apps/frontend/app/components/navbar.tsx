@@ -9,7 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { useNotifications } from '@/app/context/notifications';
-import type { Notification } from '@/app/lib/definitions';
+import type { Notification } from '@sublet-nu/shared/types';
 import { relativeTime, isActive } from '@/app/lib/utils';
 import NavSidebar from './nav-sidebar';
 import { usePathname } from 'next/navigation';

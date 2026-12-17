@@ -6,8 +6,7 @@ import * as path from 'path';
 import * as rds from 'aws-cdk-lib/aws-rds';
 import { Construct } from 'constructs';
 import { DB_NAME } from './data-stack';
-import { functionLogGroup } from './function-log-group';
-import { pythonFunctionCode, utilsLayerCopy } from './python-function-code';
+import { functionLogGroup, pythonFunctionCode, utilsLayerCopy } from './lambda-helpers';
 
 export interface ReconcileStackProps extends cdk.StackProps {
   vpc: ec2.IVpc;

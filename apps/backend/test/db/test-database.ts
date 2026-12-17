@@ -4,9 +4,8 @@ import { Client, DatabaseError } from 'pg';
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 /**
- * DATABASE_URL for DB tests, refusing anything but a local Postgres. Several
- * tests commit and delete rows, so a URL pointing at RDS would write to real data.
- * Output: the URL. Throws when it's unset, unparseable or not local.
+ * DATABASE_URL for DB tests, refusing anything but a local Postgres (several tests commit and delete rows, so RDS would take real writes). Throws when it's unset, unparseable or not local.
+ * Returns: `string`: the URL
  */
 export function testDatabaseUrl(): string {
   const databaseUrl = process.env.DATABASE_URL;
@@ -28,9 +27,9 @@ export function testDatabaseUrl(): string {
 }
 
 /**
- * Registers Jest hooks that connect the client once and run every test inside a
- * transaction that is rolled back, so the test leaves no rows behind.
- * Call before the file's own beforeEach hooks, which then run inside the transaction.
+ * Registers Jest hooks that connect the client once and run every test in a rolled-back transaction. Call before the file's own beforeEach hooks so they run inside it.
+ * Input: `client` (Client)
+ * Returns: `void`
  */
 export function useRolledBackTransaction(client: Client): void {
   beforeAll(async () => {
@@ -47,19 +46,27 @@ export function useRolledBackTransaction(client: Client): void {
   });
 }
 
-/** A throwaway name for a test row. Input: a prefix that says which test made it. */
+/**
+ * A throwaway name for a test row.
+ * Input: `prefix` (string, says which test made it)
+ * Returns: `string`
+ */
 export function randomName(prefix: string): string {
   return `${prefix}.${Math.random().toString(36).slice(2)}`;
 }
 
-/** A display-name base no real row uses. Output: lowercase letters only, so trailing-digit stripping can't change it. */
+/**
+ * A display-name base no real row uses.
+ * Returns: `string`: lowercase letters only, so trailing-digit stripping can't change it
+ */
 export function uniqueBase(): string {
   return `t${randomUUID().replace(/[^a-f]/g, '').slice(0, 10)}`;
 }
 
 /**
  * Inserts a users row on the campus its email's domain maps to, with a random display name.
- * Input: connected client, email. Output: users.id and cognito_sub.
+ * Input: `client` (Client, connected), `email` (string)
+ * Returns: `Promise<{ id: string; cognitoSub: string }>`
  */
 export async function insertUser(client: Client, email: string): Promise<{ id: string; cognitoSub: string }> {
   const { rows } = await client.query<{ id: string; cognitoSub: string }>(
@@ -70,7 +77,11 @@ export async function insertUser(client: Client, email: string): Promise<{ id: s
   return rows[0];
 }
 
-/** Runs a query expected to fail and returns the Postgres SQLSTATE and constraint name it failed with. */
+/**
+ * Runs a query expected to fail.
+ * Input: `query` (Promise<unknown>)
+ * Returns: `Promise<{ code?: string; constraint?: string }>`: the SQLSTATE and constraint it failed with
+ */
 export async function errorOf(query: Promise<unknown>): Promise<{ code?: string; constraint?: string }> {
   try {
     await query;

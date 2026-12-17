@@ -5,7 +5,7 @@ import type { Map as LeafletMap } from 'leaflet';
 import { MapPinIcon } from '@heroicons/react/24/solid';
 import { Map, MapCircle, MapLocateControl, MapMarker, MapMarkerClusterGroup, MapPopup, MapTileLayer, MapZoomControl, useLeaflet } from '@/components/ui/map';
 import { EVANSTON_COORDINATES } from '@/app/lib/definitions';
-import type { PublicSublet } from '@/app/lib/definitions';
+import type { PublicSublet } from '@sublet-nu/shared/types';
 import { useSSRSafeMediaQuery } from '@/app/lib/utils';
 import { approximateCoords, APPROXIMATE_RADIUS_METERS, filterInViewport } from '@/app/lib/util-address';
 import type { MapViewport } from '@/app/lib/util-address';

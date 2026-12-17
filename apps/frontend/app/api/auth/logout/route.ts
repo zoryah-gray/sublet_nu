@@ -8,7 +8,8 @@ import { clearSessionCookies, cookieNames, noStore } from '@/app/lib/auth/cookie
  * then sends the browser to Cognito's hosted-UI /logout so the Cognito session
  * ends too (otherwise the next login silently reuses it).
  *
- * Input: POST (form submit). Output: 303 redirect to Cognito /logout, which returns to /.
+ * Input: `request` (NextRequest): POST (form submit)
+ * Returns: `NextResponse`: 303 redirect to Cognito /logout, which returns to /
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const config = getAuthConfig();

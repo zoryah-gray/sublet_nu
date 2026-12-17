@@ -11,8 +11,9 @@ export type SessionDecision =
   | { kind: 'unauthenticated' };
 
 /**
- * Resolves a request's session. Input: access/refresh cookie values, config.
- * Output: proceed, refreshed (new tokens), or unauthenticated.
+ * Resolves a request's session.
+ * Input: `cookies` ({ accessToken?: string; refreshToken?: string }), `config` (AuthConfig)
+ * Returns: proceed, refreshed (new tokens), or unauthenticated
  * - valid → proceed
  * - expired → refresh once; any failure or oversized token → unauthenticated
  * - missing or invalid → unauthenticated, never refreshed (nothing in a forged cookie set is trusted)

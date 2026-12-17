@@ -2,13 +2,8 @@
 // in the /browse filter, and URL parsing. The rules themselves live in
 // packages/shared/src/terms.ts, shared with searchSublets.
 
-import {
-  buildTermsForDate,
-  offeredTerms,
-  validateTermSelection,
-  type AcademicCalendarYear,
-  type Term,
-} from '@sublet-nu/shared';
+import { buildTermsForDate, offeredTerms, validateTermSelection } from '@sublet-nu/shared/terms';
+import type { AcademicCalendarYear, Term } from '@sublet-nu/shared/types';
 
 // Mirrors the academic_calendar rows inserted by migration
 // 1793123266286_add-academic-calendar (exam dates only; Fall starts Sep 1). Replace with a DB read when /browse

@@ -69,7 +69,11 @@ def local_db(monkeypatch: pytest.MonkeyPatch, db_url: str):
 
 
 def postconfirmation_event(attributes: dict[str, str]) -> dict:
-    """Builds a minimal PostConfirmation event. Input: userAttributes. Output: event dict."""
+    """Builds a minimal PostConfirmation event.
+
+    Input: `attributes` (dict[str, str])
+    Returns: `dict`: event dict
+    """
     return {
         'triggerSource': 'PostConfirmation_ConfirmSignUp',
         'request': {'userAttributes': attributes},
@@ -78,7 +82,11 @@ def postconfirmation_event(attributes: dict[str, str]) -> dict:
 
 
 def provision(sub: str, email: str, **claims: str) -> dict:
-    """Runs the handler for one user with 4 s left. Output: the returned event."""
+    """Runs the handler for one user with 4 s left.
+
+    Input: `sub` (str), `email` (str), `**claims` (str)
+    Returns: `dict`: the returned event
+    """
     return post_confirmation.lambda_handler(postconfirmation_event({'sub': sub, 'email': email, **claims}), FakeContext())
 
 

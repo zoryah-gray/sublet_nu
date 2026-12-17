@@ -52,7 +52,7 @@ def _rds_client() -> BaseClient:
 def get_auth_token() -> str:
     """Generates an RDS IAM auth token for DB_USER (signed locally, valid 15 min).
 
-    Output: token string, used as the Postgres password.
+    Returns: `str`: the token, used as the Postgres password
     """
     return _rds_client().generate_db_auth_token(
         DBHostname=db_host,
@@ -65,9 +65,10 @@ def get_auth_token() -> str:
 def get_db_connection() -> connection:
     """Opens a TLS Postgres connection to the RDS instance using an IAM token.
 
-    Output: open psycopg2 connection. verify-full checks the server certificate
-    and hostname, so the IAM token is never sent to an impostor.
+    verify-full checks the server certificate and hostname, so the IAM token is never sent to an impostor.
     Logs {"event":"db-connect","token_ms","connect_ms","cold"} on success; numbers only.
+
+    Returns: `connection`: open psycopg2 connection
     """
     global _cold
     started = time.perf_counter()
@@ -96,8 +97,8 @@ def get_db_connection() -> connection:
 def connect_failure_kind(error: psycopg2.OperationalError) -> str:
     """Classifies a failed connect so a broken setup (auth, tls, dns) isn't read as slowness.
 
-    Input: error from get_db_connection (no query has run, so it holds no row data).
-    Output: a CONNECT_FAILURE_KINDS category, else 'other'.
+    Input: `error` (psycopg2.OperationalError): from get_db_connection (no query has run, so it holds no row data)
+    Returns: `str`: a CONNECT_FAILURE_KINDS category, else 'other'
     """
     message = str(error).lower()
     return next((kind for needle, kind in CONNECT_FAILURE_KINDS if needle in message), 'other')

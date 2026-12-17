@@ -4,9 +4,8 @@
 // examples (rules v2, 10/27/26), verified against the Registrar calendar with
 // an independent SQL computation.
 
+import { MIN_TERM_OVERLAP_DAYS, YEAR_LONG_WINDOW_DAYS } from '@sublet-nu/shared/constants';
 import {
-  MIN_TERM_OVERLAP_DAYS,
-  YEAR_LONG_WINDOW_DAYS,
   buildTerms,
   coveredTermIds,
   isYearLong,
@@ -14,9 +13,8 @@ import {
   offeredTerms,
   termSelectionBounds,
   validateTermSelection,
-  type AcademicCalendarYear,
-  type Term,
-} from '@sublet-nu/shared';
+} from '@sublet-nu/shared/terms';
+import type { AcademicCalendarYear, Term } from '@sublet-nu/shared/types';
 
 const CALENDAR: AcademicCalendarYear[] = [
   { academicYear: 2025, fallExamsEnd: '2025-12-13', winterExamsEnd: '2026-03-21', springExamsEnd: '2026-06-12' },
