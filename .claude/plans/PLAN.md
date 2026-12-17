@@ -17,7 +17,7 @@
 |---|---|
 | Frontend | All v1 pages built on **mock data** (`app/lib/mock-data.ts`); auth simulated with `CURRENT_USER_ID = 'user-jon'` |
 | Frontend hosting | **Vercel Hobby** (ADR 4) |
-| Shared types | `packages/shared` (`Sublet`, `Quarter`, `SubletDisplayStatus`), re-exported via `app/lib/definitions.ts` |
+| Shared types | `packages/shared/src/types.ts`, imported as `@sublet-nu/shared/types` (no barrel) |
 | Database | Schema + 4 migrations (`apps/backend/db/migrations/`, node-pg-migrate, raw SQL only — ADR 6); runs in local docker and CI only. **No deployed RDS, no repository layer, no app code reads Postgres yet** |
 | AWS (CDK) | Only billing guardrails deployed: SNS alert topic + 4 budgets ($10/$25/$50 actual, $30 forecast). `apps/backend/functions/*` are empty placeholders |
 | CI | `ci-frontend.yml` (typecheck, lint, vitest, build) · `ci-backend.yml` (typecheck, migrate up → down-all → up, jest DB tests) |
@@ -145,7 +145,7 @@ app/components/
   (root)       navbar, nav-sidebar, dashboard-sidebar, search-bar, pagination,
                skeletons, confirm-dialog, loading-spinner, notification-banner, …
 components/ui/ shadcn primitives + vendored map.tsx (shadcn-map)
-app/lib/       definitions.ts, mock-data.ts, utils.ts (client hooks OK),
+app/lib/       definitions.ts (frontend-only styles and form shapes), mock-data.ts, utils.ts (client hooks OK),
                util-address.ts (server-safe: no React imports)
 ```
 
@@ -251,8 +251,8 @@ Next candidates (order to be decided — each needs its own plan/branch per CLAU
 - `[ ]` **Notifications** — fan-out in application code (schema.sql notes why not triggers); email via SES later.
 - `[ ]` **Quality Gates agent** — a dedicated Claude Code subagent (not the implementer) whose job is running `.claude/docs/quality-verification.md`'s checklist plus the `subletnu-security-review`/`iac-review` skills as an independent review pass, separate from whoever writes the code — to be designed in its own session, after `feature/api-auth-session-api-gateway` ships.
 - `[ ]` **ADR 12 decision** — fill in Decision outcome (token relay is implemented; the ADR is `proposed`).
-- `[ ]` **API post-deploy checks** — run `apps/backend/scripts/api-smoke.sh` on dev; sustained load just above 10 rps to confirm 429s come from Gateway, not Lambda throttling (ADVERSARIAL_REVIEW.md AR-9).
-- `[ ]` **Erasure tombstone** — `ensure_user` should refuse a sub whose row was erased; today only the runbook order (disable Cognito user first) prevents resurrection (ADVERSARIAL_REVIEW.md AR-4).
+- `[ ]` **API post-deploy checks** — run `apps/backend/scripts/api-smoke.sh` on dev; sustained load just above 10 rps to confirm 429s come from Gateway, not Lambda throttling.
+- `[ ]` **Erasure tombstone** — `ensure_user` should refuse a sub whose row was erased; today only the runbook order (disable Cognito user first) prevents resurrection.
 - `[ ]` **Cognito UserAuthentication quota alarm** — sign-ins and token refreshes (and so the Pre Token trigger) share a 120 RPS default; nothing alarms on it yet.
 
 ---

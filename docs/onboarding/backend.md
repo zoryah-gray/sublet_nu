@@ -6,13 +6,13 @@
 
 | Piece | Where | Deployed? |
 |---|---|---|
-| Billing guardrails: SNS topic + 4 budgets | `lib/backend-stack.ts` → `BackendStack` | Yes |
+| Billing guardrails: SNS topic + 4 budgets | `lib/budget-alerts-stack.ts` → `BudgetAlertsStack` (stack ID `BackendStack`) | Yes |
 | VPC (2 isolated subnets, no NAT) + RDS Postgres 17, db.t4g.micro | `lib/data-stack.ts` → `SubletNU-Data-<env>` | Not yet |
 | Cognito user pool, Google IdP, app client, 2 trigger Lambdas, utils Layer | `lib/auth-stack.ts` → `SubletNU-Auth-<env>` | Not yet |
 | `MigrationRunnerFn` (Node, invoke-only, runs as `migrator_role`) | `lib/migration-stack.ts` → `SubletNU-Migration-<env>` | Not yet |
 | **One-time** `BootstrapMigratorRoleFn` + Secrets Manager endpoint (creates `app_user`, `migrator_role`; destroy after use) | `lib/bootstrap-migrator-role-stack.ts` → `SubletNU-BootstrapMigratorRole-<env>`, only with `-c bootstrapMigrator=true` | Not yet |
 | **One-time** `RoleSettingsFn` + Secrets Manager endpoint (sets `app_user`'s `statement_timeout` 5s, `lock_timeout` 2s, `idle_in_transaction_session_timeout` 10s; creates the `reconcile_reader` login; destroy after use) | `lib/role-settings-stack.ts` → `SubletNU-RoleSettings-<env>`, only with `-c roleSettings=true` | Not yet |
-| 7 CloudWatch alarms (RDS connections/storage, Cognito federation throttles, Lambda throttles, provisioning errors, email conflicts) → the BackendStack alerts topic | `lib/monitoring-stack.ts` → `SubletNU-Monitoring-<env>` | Not yet |
+| 7 CloudWatch alarms (RDS connections/storage, Cognito federation throttles, Lambda throttles, provisioning errors, email conflicts) → the budget-alerts topic | `lib/monitoring-stack.ts` → `SubletNU-Monitoring-<env>` | Not yet |
 | `UsersSubsListFn` (read-only, `reconcile_reader`): active users' subs for `scripts/reconcile-users.sh`, run monthly by `.github/workflows/reconcile-users.yml` | `lib/reconcile-stack.ts` → `SubletNU-Reconcile-<env>` (permanent; $0 idle) | Not yet |
 | Schema + migrations (node-pg-migrate, raw SQL) | `db/migrations/`, snapshot in `db/schema.sql`. The Lambdas that apply them and set up roles: `db/admin/` | Local docker + CI only |
 | CI: typecheck, migrate up → down-all → up, jest DB tests | `.github/workflows/ci-backend.yml` | — |
@@ -74,7 +74,7 @@ sequenceDiagram
 | 1: PostConfirmation against local Postgres | `test/functions/test_post_confirmation.py` | CI. Locally needs `DATABASE_URL` (docker `db`) |
 | 1: access-token guard, session resolution, GET /users/me | `test/functions/require-access-token.test.ts`, `test/db/resolve-session.db.test.ts`, `test/db/get-users-me.db.test.ts` | CI. DB tests need `DATABASE_URL` (docker `db`) |
 | 1: Pre Token Generation trigger | `test/functions/test_pre_token_generation.py` | CI + `python -m pytest` |
-| 1: API / monitoring stacks, log-string pin | `test/api-stack.test.ts`, `test/monitoring-stack.test.ts`, `test/log-strings.test.ts` | CI (jest) |
+| 1: API / monitoring stacks, log-string pin | `test/api-stack.test.ts`, `test/monitoring-stack.test.ts`, `test/runtime-constants.test.ts` | CI (jest) |
 | 2: deployed API: 401 at Gateway with zero Lambda invocations, ID token rejected in the Lambda | `scripts/api-smoke.sh` | Manual, after `cdk deploy SubletNU-Api-dev` |
 | 2: real sandbox Cognito + RDS (tokens, authorizer, IAM DB auth) | `test/integration/test_auth_sandbox.py` | Manual only: `SUBLETNU_SANDBOX=1` plus env listed in the file |
 | 3: E2E route guards | `apps/frontend/e2e/auth.spec.ts` | Manual: `npm run test:e2e -w apps/frontend` |
@@ -148,7 +148,7 @@ After the first DB deploy, the Postgres roles and schema go in through Lambdas (
 | API responses never cached, never carry driver text | `functions/http/http-error.ts` | `cache-control: no-store` on every response; bodies are a short code only |
 | CA bundle committed | `.gitignore` exception | `*.pem` would otherwise drop it from git; CI deploys from a clean checkout and `verify-full` would fail every DB connection |
 
-**Erasing a user (ADVERSARIAL_REVIEW.md AR-4).** The API recreates a `users` row for any valid token whose `sub` has none: that is how it heals a failed PostConfirmation. So a hard-deleted row comes back on the user's next request while their Cognito account still exists (access tokens last up to 1 h, refresh tokens 5 days). To erase someone: (1) disable the Cognito user and revoke its refresh tokens (`AdminUserGlobalSignOut`); (2) **wait out the access-token lifetime, 1 hour** (`accessTokenValidity` in `auth-stack.ts`), because the API's JWT authorizer verifies tokens locally and never sees a revocation, so a token issued before step 1 still works; (3) then delete the row, and delete the Cognito user. Deleting sooner leaves an up-to-1-hour window in which any API call recreates the row with the person's email and name (ADVERSARIAL_REVIEW.md AR-12). Only the erasure-tombstone backlog item removes that window. Soft-delete (`deleted_at`) needs none of this: the API answers 403 and never revives it.
+**Erasing a user.** The API recreates a `users` row for any valid token whose `sub` has none: that is how it heals a failed PostConfirmation. So a hard-deleted row comes back on the user's next request while their Cognito account still exists (access tokens last up to 1 h, refresh tokens 5 days). To erase someone: (1) disable the Cognito user and revoke its refresh tokens (`AdminUserGlobalSignOut`); (2) **wait out the access-token lifetime, 1 hour** (`accessTokenValidity` in `auth-stack.ts`), because the API's JWT authorizer verifies tokens locally and never sees a revocation, so a token issued before step 1 still works; (3) then delete the row, and delete the Cognito user. Deleting sooner leaves an up-to-1-hour window in which any API call recreates the row with the person's email and name. Only the erasure-tombstone backlog item removes that window. Soft-delete (`deleted_at`) needs none of this: the API answers 403 and never revives it.
 
 Known, accepted: `npm audit --omit=dev` still lists `aws-cdk-lib`'s bundled `minimatch`/`brace-expansion` (DoS in glob parsing). They run only at synth time on a developer/CI machine, never in a deployed Lambda or page, and there's no upstream fix yet.
 

@@ -37,7 +37,7 @@ Decision:
    - Roadmap
      - Add workspaces field to root pacjage.json
      - Add one new packages/shared folder
-     - `tsx import {Sublet} from '@sublet-nu/shared' `
+     - `tsx import type {Sublet} from '@sublet-nu/shared/types' `
    - Pros
      - Simplier to implement (use npm workspaces with shared package to avoid duplication)
      - Solves type-sharing problem
