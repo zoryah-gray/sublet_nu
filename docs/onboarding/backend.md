@@ -75,11 +75,32 @@ sequenceDiagram
 | 1: access-token guard, session resolution, GET /users/me | `test/functions/require-access-token.test.ts`, `test/db/resolve-session.db.test.ts`, `test/db/get-users-me.db.test.ts` | CI. DB tests need `DATABASE_URL` (docker `db`) |
 | 1: Pre Token Generation trigger | `test/functions/test_pre_token_generation.py` | CI + `python -m pytest` |
 | 1: API / monitoring stacks, log-string pin | `test/api-stack.test.ts`, `test/monitoring-stack.test.ts`, `test/runtime-constants.test.ts` | CI (jest) |
-| 2: deployed API: 401 at Gateway with zero Lambda invocations, ID token rejected in the Lambda | `scripts/api-smoke.sh` | Manual, after `cdk deploy SubletNU-Api-dev` |
+| 2: deployed API: 401 (bad token) and 403 (ID token) at Gateway with zero Lambda invocations | `scripts/api-smoke.sh` | Manual, after `cdk deploy SubletNU-Api-dev` |
 | 2: real sandbox Cognito + RDS (tokens, authorizer, IAM DB auth) | `test/integration/test_auth_sandbox.py` | Manual only: `SUBLETNU_SANDBOX=1` plus env listed in the file |
+| 2: deployed `GET /users/me` with real tokens (status, body, ID-token rejection) | `test/integration/test_api_live.py` | CI after each deploy on `main` (`live-api-test` job); by hand with `SUBLETNU_LIVE_API=1` and the env listed in the file. See § Live API test token |
 | 3: E2E route guards | `apps/frontend/e2e/auth.spec.ts` | Manual: `npm run test:e2e -w apps/frontend` |
 
 Python test deps: `pip install -r apps/backend/requirements-dev.txt`. TypeScript DB tests: `npm test -w apps/backend` (jest). It runs every suite except `session-pressure.db.test.ts` in parallel, then runs that one alone (`npm run test:pressure`): it saturates `users` writes under a 2 s `lock_timeout` and gets flaky when other suites share the DB (ADVERSARIAL_REVIEW.md AR-20). A bare `npx jest` runs everything at once and can flake.
+
+## Live API test token
+
+The `live-api-test` job (and `test/integration/test_api_live.py`) refreshes a token for a domain-valid test Google account through `ApiTestClient`, a dev-only Cognito app client (30-day refresh token, rotation off). `dev` is the environment real students use, so treat this refresh token like a password for that account: it lives only in a GitHub secret, never in a file, issue, log or chat.
+
+Create or rotate it (no frontend, no AWS credentials; do this at least every 30 days and whenever the job fails with "test refresh token expired or revoked"):
+
+1. Read the stack outputs `ApiTestClientId` (SubletNU-Auth-dev), `CognitoDomainUrl` (SubletNU-Auth-dev) and `ApiUrl` (SubletNU-Api-dev) from the CloudFormation console.
+2. Make a PKCE pair in a terminal: `verifier=$(openssl rand -base64 48 | tr -d '=+/' | cut -c1-64)`, then `challenge=$(printf %s "$verifier" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')`.
+3. Open `<CognitoDomainUrl>/oauth2/authorize?response_type=code&client_id=<ApiTestClientId>&redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Fapi%2Fauth%2Fcallback%2Fcognito&scope=openid+email+profile&code_challenge=<challenge>&code_challenge_method=S256` in a browser and sign in with the test Google account. Use a dedicated test account, not your own: the refresh token is a 30-day credential for whoever it signs in as.
+4. Stop any local dev server on port 3000 first, or it will answer the redirect and spend the code. The browser should land on a `localhost:3000/...` page that fails to load. Copy the `code` value from its address bar (it works once, for about a minute).
+5. Exchange it: `curl -s -X POST <CognitoDomainUrl>/oauth2/token -H 'Content-Type: application/x-www-form-urlencoded' --data-urlencode grant_type=authorization_code --data-urlencode client_id=<ApiTestClientId> --data-urlencode code=<code> --data-urlencode code_verifier="$verifier" --data-urlencode redirect_uri=http://localhost:3000/api/auth/callback/cognito`. Copy only the `refresh_token` value; do not paste the response anywhere.
+6. In GitHub, set the repository secret `LIVE_API_REFRESH_TOKEN` to it, and the repository variables `LIVE_API_URL` (no trailing slash), `LIVE_COGNITO_DOMAIN` and `LIVE_CLIENT_ID`. Clear the terminal history of the `curl` line and the `verifier`.
+7. To cancel a token (leak or rotation), revoke it: `curl -s -X POST <CognitoDomainUrl>/oauth2/revoke --data-urlencode token=<refresh_token> --data-urlencode client_id=<ApiTestClientId>`.
+
+Until the secret and variables exist (always true on the first merge, because `ApiTestClient` is created by that deploy) the job shows a "Live API test not configured" warning and passes. If the secret exists but Cognito rejects it, the job fails. Do not turn on refresh-token rotation for `ApiTestClient`: each refresh would invalidate the stored token.
+
+If the dev stack is ever recreated, its `ApiUrl` and `ApiTestClientId` change: update the repository variables, or the job calls a stale target. The job also passes with a warning whenever any of the four values is missing, so after the first merge check that the warning is gone.
+
+Optional: set `LIVE_EXPIRED_ACCESS_TOKEN` (a stored access token older than 1 h) to enable the expired-token case; it is skipped otherwise.
 
 ## Deploying
 
@@ -140,10 +161,10 @@ After the first DB deploy, the Postgres roles and schema go in through Lambdas (
 | `accountRecovery: NONE` | user pool | No passwords exist to recover |
 | `deletionProtection` (prod) | user pool | The pool holds every `users.cognito_sub` mapping; deleting it orphans every account |
 | Trigger invocation scoped | CDK-generated `AWS::Lambda::Permission` | `cognito-idp.amazonaws.com` with `SourceArn` = this pool only |
-| Token lifetimes | app client | access 1 h, ID 1 h, refresh 5 days |
+| Token lifetimes | app client | access 1 h, ID 1 h, refresh 5 days (the dev-only `ApiTestClient`: 30 days) |
 | Region pinned to `us-east-2` | `bin/backend.ts` | Regional secrets and the CDK bootstrap live there; `cdk.context.json` caches the AZ lookup (commit it) |
 | No local junk in Lambda zips | `auth-stack.ts` `PACKAGING_JUNK` | `__pycache__`, `*.pyc`, `.DS_Store` from local runs never ship |
-| API: JWT authorizer on the whole API, then `requireAccessToken` in every handler | `lib/api-stack.ts`, `functions/http/require-access-token.ts` | Gateway verifies signature/issuer/expiry/client before any Lambda runs; the handler rejects ID tokens, which Gateway can't tell from access tokens. `test/handler-conventions.test.ts` fails a handler that skips it |
+| API: JWT authorizer on the whole API, then `requireAccessToken` in every handler | `lib/api-stack.ts`, `functions/http/require-access-token.ts` | Gateway verifies signature/issuer/expiry/client and requires the `openid` scope (ID tokens have none) before any Lambda runs; the handler repeats the `token_use` check and validates `sub` and email. `test/handler-conventions.test.ts` fails a handler that skips it |
 | API: the caller is the token, never a request field | `functions/http/resolve-session.ts` | `GET /users/me` reads by the `users.id` resolved from the token's `sub` (CLAUDE.md rule 4) |
 | API responses never cached, never carry driver text | `functions/http/http-error.ts` | `cache-control: no-store` on every response; bodies are a short code only |
 | CA bundle committed | `.gitignore` exception | `*.pem` would otherwise drop it from git; CI deploys from a clean checkout and `verify-full` would fail every DB connection |

@@ -33,7 +33,8 @@ Decision:
    - Roadmap
      - `HttpApi` with `HttpJwtAuthorizer` as the default authorizer, issuer = the Cognito pool, audience = the web client.
      - Vercel's server forwards the user's access token. Handlers read `sub` from the authorizer claims, resolve it to `users.id`, and scope SQL by that id.
-     - A Lambda-side `requireAccessToken` check rejects ID tokens, which pass the Gateway's audience check (Cognito access tokens carry `client_id`, not `aud`).
+     - The API requires the `openid` scope on every route (`defaultAuthorizationScopes`). Cognito access tokens carry the scopes the client requested and ID tokens carry none, so the Gateway rejects an ID token (403 expected; the AWS docs do not state the status code, so it is unconfirmed until the first live run) before any Lambda runs; the audience check alone accepts both (access tokens carry `client_id`, not `aud`).
+     - A Lambda-side `requireAccessToken` check keeps the `token_use` check as a second layer and validates the `sub` and `email` claims.
      - Stage-level throttling and per-Lambda reserved concurrency protect the connection budget.
    - Pros
      - The token is the user's authority: a bug in the frontend cannot act as another user, because it never holds anyone else's token.
@@ -58,6 +59,19 @@ Decision:
      - Breaks rule 4 in spirit: the "session user" in SQL becomes whatever header the frontend sent.
      - Invalid traffic still reaches a Lambda (and so the database) to be rejected, unless an authorizer Lambda is added.
 
+3. **Lambda authorizer built on `aws-jwt-verify`**
+   - Roadmap
+     - An authorizer Lambda replaces the native JWT authorizer. It verifies the token with the awslabs `aws-jwt-verify` library (`CognitoJwtVerifier`, `tokenUse: 'access'`, `customJwtCheck` for the `sub` and email rules) and returns `{ isAuthorized, context }` as the API's default authorizer.
+     - Handlers read the verified claims from the authorizer context instead of the JWT claims.
+   - Pros
+     - A maintained library owns signature, `kid`, issuer, expiry, client and `token_use` checks, so less hand-written code sits in the token path.
+     - One place for custom claim rules, with no Gateway-versus-Lambda split.
+   - Cons
+     - An extra Lambda invocation on every authorizer cache miss, plus a cold start; billed against the account's shared free tier.
+     - API Gateway caches the authorizer result (CDK default 5 minutes, up to 1 hour), so a disabled or erased user's token keeps working for the cache window; the native authorizer has no such window beyond the token's 1 hour life.
+     - The authorizer must be outside the VPC to fetch Cognito's JWKS (there is no NAT), adding an internet-facing code path.
+     - Still leaves some custom code (`customJwtCheck`, the context mapping), so it reduces rather than removes it.
+
 ### Decision outcome
 
 > _Left for Z._
@@ -66,7 +80,7 @@ Decision:
 
 ### Consequences
 
-> _To be filled in with the decision. If Option 1 is accepted: every new route inherits the default authorizer and calls `requireAccessToken` first; the frontend must forward the access token and retry once on 401; the API's reachable surface is the internet, so each handler needs its own authorization check._
+> _To be filled in with the decision. If Option 1 is accepted: every new route inherits the default authorizer and its `openid` scope requirement and calls `requireAccessToken` first; the frontend must forward the access token and retry once on 401; the API's reachable surface is the internet, so each handler needs its own authorization check._
 
 ## Revisit trigger
 
