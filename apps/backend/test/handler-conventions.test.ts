@@ -59,7 +59,7 @@ describe('API handler conventions', () => {
     const app = testApp();
     const data = new DataStack(app, 'Data', { env: TEST_ENV });
     const auth = new AuthStack(app, 'Auth', { env: TEST_ENV, environment: 'dev', vpc: data.vpc, dbInstance: data.dbInstance });
-    const api = new ApiStack(app, 'Api', { env: TEST_ENV, vpc: data.vpc, dbInstance: data.dbInstance, userPool: auth.userPool, userPoolClient: auth.userPoolClient });
+    const api = new ApiStack(app, 'Api', { env: TEST_ENV, vpc: data.vpc, dbInstance: data.dbInstance, userPool: auth.userPool, audienceClientIds: auth.audienceClientIds });
     const functions = Object.values(Template.fromStack(api).findResources('AWS::Lambda::Function'));
     expect(functions).toHaveLength(entries.length);
   });

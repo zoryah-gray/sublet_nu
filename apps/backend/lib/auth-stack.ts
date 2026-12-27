@@ -77,8 +77,9 @@ export class AuthStack extends cdk.Stack {
   readonly preTokenGenerationFn: lambda.Function;
   readonly userPool: cognito.UserPool;
   readonly userPoolClient: cognito.UserPoolClient;
-  // dev only; its client ID is also accepted by the API's authorizer (bin/backend.ts).
   readonly apiTestClient?: cognito.UserPoolClient;
+  // Every app client whose tokens the API accepts. A client added later must be added here or the API answers 401.
+  readonly audienceClientIds: string[];
 
   constructor(scope: Construct, id: string, props: AuthStackProps) {
     super(scope, id, props);
@@ -261,6 +262,8 @@ export class AuthStack extends cdk.Stack {
       this.apiTestClient.node.addDependency(googleProvider);
       new cdk.CfnOutput(this, 'ApiTestClientId', { value: this.apiTestClient.userPoolClientId });
     }
+
+    this.audienceClientIds = [client.userPoolClientId, ...(this.apiTestClient ? [this.apiTestClient.userPoolClientId] : [])];
 
     new cdk.CfnOutput(this, 'CognitoDomainUrl', { value: userPoolDomain.baseUrl() });
     new cdk.CfnOutput(this, 'UserPoolId', { value: userPool.userPoolId });

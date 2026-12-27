@@ -14,7 +14,7 @@ function synth(): { backend: Template; auth: Template; monitoring: Template } {
   const backend = new BudgetAlertsStack(app, 'Backend', { env: TEST_ENV });
   const data = new DataStack(app, 'Data', { env: TEST_ENV });
   const auth = new AuthStack(app, 'Auth', { env: TEST_ENV, environment: 'dev', vpc: data.vpc, dbInstance: data.dbInstance });
-  const api = new ApiStack(app, 'Api', { env: TEST_ENV, vpc: data.vpc, dbInstance: data.dbInstance, userPool: auth.userPool, userPoolClient: auth.userPoolClient });
+  const api = new ApiStack(app, 'Api', { env: TEST_ENV, vpc: data.vpc, dbInstance: data.dbInstance, userPool: auth.userPool, audienceClientIds: auth.audienceClientIds });
   const monitoring = new MonitoringStack(app, 'Monitoring', {
     env: TEST_ENV,
     alertsTopic: backend.billingAlertsTopic,

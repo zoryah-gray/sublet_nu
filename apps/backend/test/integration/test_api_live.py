@@ -32,6 +32,7 @@ pytestmark = pytest.mark.skipif(
 
 REFRESH_FAILED = 'test refresh token expired or revoked'
 REQUIRED_SCOPE = 'openid'
+# The shared User type (packages/shared/src/types.ts). Update both together: this test is the wire-contract check.
 USER_FIELDS = {'id', 'displayName', 'fullName', 'email', 'campusId'}
 REQUEST_TIMEOUT_SECONDS = 15
 
@@ -78,6 +79,8 @@ def send(request: urllib.request.Request) -> tuple[int, dict, str]:
             return response.status, {k.lower(): v for k, v in response.headers.items()}, response.read().decode()
     except urllib.error.HTTPError as e:
         return e.code, {k.lower(): v for k, v in e.headers.items()}, e.read().decode()
+    except (urllib.error.URLError, TimeoutError):
+        pytest.fail('network error reaching Cognito or the API', pytrace=False)
 
 
 def get_me(token: str | None) -> tuple[int, dict, str]:
@@ -122,9 +125,10 @@ def tokens() -> dict:
         method='POST',
     )
     status, _, body = send(request)
-    expect(status == 200, REFRESH_FAILED)
+    if status != 200:
+        pytest.fail(f'{REFRESH_FAILED} (token endpoint status {status})' if status in (400, 401) else f'token endpoint failed (status {status})', pytrace=False)
     parsed = parse_json(body)
-    expect('access_token' in parsed and 'id_token' in parsed, REFRESH_FAILED)
+    expect('access_token' in parsed and 'id_token' in parsed, 'token endpoint response lacks access_token or id_token')
     return {'access': parsed['access_token'], 'id': parsed['id_token']}
 
 

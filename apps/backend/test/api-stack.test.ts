@@ -19,8 +19,7 @@ function synth(environment: DeployEnvironment = 'dev'): { auth: Template; api: T
     vpc: data.vpc,
     dbInstance: data.dbInstance,
     userPool: auth.userPool,
-    userPoolClient: auth.userPoolClient,
-    extraAudienceClientIds: auth.apiTestClient ? [auth.apiTestClient.userPoolClientId] : [],
+    audienceClientIds: auth.audienceClientIds,
   });
   return { auth: Template.fromStack(auth), api: Template.fromStack(api) };
 }
