@@ -153,8 +153,6 @@ export class AuthStack extends cdk.Stack {
     // stack; allowFrom puts it in DataStack and creates a cross-stack cycle.
     provisionUserFn.connections.allowTo(dbInstance, ec2.Port.tcp(5432), 'ProvisionUserFn to Postgres');
 
-    // Lambda -> RDS direction: lets the execution role mint IAM auth tokens for
-    // exactly one DB user on exactly this instance (db- resource ID, not a proxy's prx-).
     provisionUserFn.addToRolePolicy(new iam.PolicyStatement({
       actions: ['rds-db:connect'],
       resources: [`arn:aws:rds-db:${this.region}:${this.account}:dbuser:${dbInstance.instanceResourceId}/${DB_IAM_USER}`],

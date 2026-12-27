@@ -72,7 +72,6 @@ export class ApiStack extends cdk.Stack {
       vpc,
       vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_ISOLATED },
       allowAllOutbound: false,
-      // CPU scales with memory; the cold connect (TLS + IAM token signing) is CPU-bound.
       memorySize: 512,
       // Fits a failed first attempt (4 s connect) plus a full retry (4 s connect + 5 s statement).
       timeout: cdk.Duration.seconds(15),
