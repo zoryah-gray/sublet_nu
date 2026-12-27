@@ -61,7 +61,7 @@ def call_api(token: str) -> tuple[int, str]:
     Input: `token` (str)
     Returns: `tuple[int, str]`: (status, body)
     """
-    request = urllib.request.Request(os.environ['SANDBOX_API_URL'], headers={'Authorization': token})
+    request = urllib.request.Request(os.environ['SANDBOX_API_URL'], headers={'Authorization': f'Bearer {token}'})
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
             return response.status, response.read().decode()
