@@ -202,3 +202,39 @@ jobs:
       # off; the PR review and the diff job above are the only checks.
       - name: Deploy backend stacks
         run: npx cdk deploy --all --require-approval never
+
+  # Calls the deployed API with real Cognito tokens (apps/backend/test/integration/test_api_live.py). Needs no AWS
+  # role: it only talks to Cognito and the API over HTTPS. The refresh token is a secret and the endpoints are
+  # variables, so a first merge (before ApiTestClient exists) warns instead of failing. A red result does not roll
+  # the deploy back.
+  live-api-test:
+    name: Live API test
+    runs-on: ubuntu-latest
+    needs: deploy
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install pytest
+        run: pip install 'pytest~=8.3'
+
+      - name: Run live API test
+        working-directory: apps/backend
+        env:
+          LIVE_API_URL: ${{ vars.LIVE_API_URL }}
+          LIVE_COGNITO_DOMAIN: ${{ vars.LIVE_COGNITO_DOMAIN }}
+          LIVE_CLIENT_ID: ${{ vars.LIVE_CLIENT_ID }}
+          LIVE_REFRESH_TOKEN: ${{ secrets.LIVE_API_REFRESH_TOKEN }}
+        run: |
+          if [ -z "$LIVE_REFRESH_TOKEN" ] || [ -z "$LIVE_API_URL" ] || [ -z "$LIVE_COGNITO_DOMAIN" ] || [ -z "$LIVE_CLIENT_ID" ]; then
+            echo "::warning title=Live API test not configured::Set the LIVE_API_REFRESH_TOKEN secret and the LIVE_API_URL, LIVE_COGNITO_DOMAIN and LIVE_CLIENT_ID variables (runbook: docs/onboarding/backend.md). Expected on the first merge, before ApiTestClient exists."
+            exit 0
+          fi
+          SUBLETNU_LIVE_API=1 python -m pytest -q --tb=line -p no:cacheprovider test/integration/test_api_live.py
