@@ -5,7 +5,7 @@ Title: Backend API seam: per-user JWT token relay vs. a shared service key
 Date: 12/04/26
 
 Status:
-**proposed** | rejected | accepted | deprecated
+**accepted** (12/27/26)
 
 ## Summary:
 
@@ -15,7 +15,7 @@ Issue and Context:
 
 Decision:
 
-> Not yet decided (Decision outcome below is left for Z). The branch `feature/api-auth-session-api-gateway` already implements Option 1; this ADR catches the written record up with it. It is not opening a live choice, but it stays `proposed` until the owner accepts it.
+> Option 1, the per-user JWT token relay with the native HTTP API JWT authorizer, is chosen. The branch `feature/api-auth-session-api-gateway` already implements it.
 
 ## Details
 
@@ -74,13 +74,18 @@ Decision:
 
 ### Decision outcome
 
-> _Left for Z._
+> Option 1 is accepted and is the design already on the branch. Every data route uses the default authorizer and calls `requireAccessToken` first. Vercel forwards the signed-in user's own access token and retries once on 401.
 
-#### **Chosen option**: _pending_, because _pending_ which resolves _pending_
+#### **Chosen option**: Option 1, the per-user JWT token relay, because AWS's built-in JWT authorizer verifies tokens reliably and at no extra cost, which keeps the project inside its budget. It keeps the authority with each user's own token, which avoids the superuser risk of Option 2.
 
 ### Consequences
 
-> _To be filled in with the decision. If Option 1 is accepted: every new route inherits the default authorizer and its `openid` scope requirement and calls `requireAccessToken` first; the frontend must forward the access token and retry once on 401; the API's reachable surface is the internet, so each handler needs its own authorization check._
+- **Harder to build than Options 2 and 3.** Option 1 needs token verification at two layers (Gateway and `requireAccessToken`), a Pre Token Generation trigger, and a frontend that forwards the token and retries once on 401.
+- **No superuser.** Vercel holds only each user's own token, so a frontend bug can act only as the user it is serving. Option 2 was rejected because it made Vercel a superuser over every user's messages, addresses and matches, and it needed a shared secret to store and rotate. It also let invalid traffic reach the database and broke the rule that the session user comes from a verified source.
+- **Option 3 was rejected for cost and exposure.** Its authorizer Lambda adds an invocation and a cold start on every cache miss, which runs against the free tier. Its cache window (5 minutes by default, up to an hour) lets a disabled or erased user's token keep working for that long, where the native authorizer has no window beyond the token's one-hour life. The authorizer also needs a path outside the VPC to fetch Cognito's keys, and it still leaves custom token code in the path.
+- **The session user stays in SQL.** Every query is scoped by the `users.id` resolved from the verified token, never by a request field (CLAUDE.md rule 4). Option 2 would have made the session user whatever header the frontend sent.
+- **Higher exposure, handled per handler.** The API is reachable from the internet, so each handler must authorize its own queries and is written as if its caller is hostile.
+- **No extra cost.** The native authorizer adds no Lambda invocations, so the API stays within the $30/month budget.
 
 ## Revisit trigger
 
