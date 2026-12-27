@@ -29,6 +29,9 @@ export interface ApiStackProps extends cdk.StackProps {
 const COLD_REQUEST_SECONDS = 1;
 const STAGE_THROTTLE_BURST_LIMIT = USERS_FN_RESERVED_CONCURRENCY;
 const STAGE_THROTTLE_RATE_LIMIT = USERS_FN_RESERVED_CONCURRENCY / COLD_REQUEST_SECONDS;
+// Cognito access tokens carry the scopes the client requested; ID tokens carry none. Every route requires this one, and
+// WebClient requests it (auth-stack.ts), so a route added later inherits the check.
+export const REQUIRED_ACCESS_SCOPE = 'openid';
 // Amazon's public RDS root CAs; shared with the Python layer, copied into the bundle below.
 const CA_BUNDLE_PATH = 'apps/backend/functions/layer/python/rds-global-bundle.pem';
 
@@ -46,7 +49,8 @@ export class ApiStack extends cdk.Stack {
     cdk.Tags.of(this).add('Project', 'SubletNU');
 
     // Native JWT authorizer (no Lambda of ours), attached as the default so a later route is protected unless it opts out.
-    // It can't tell an ID token from an access token (access tokens have client_id, not aud); require-access-token.ts does.
+    // Its audience check accepts an ID token (aud) as well as an access token (client_id); the default scope below is what
+    // rejects the ID token, which carries no scope claim. require-access-token.ts repeats the token_use check in the Lambda.
     const authorizer = new HttpJwtAuthorizer('CognitoJwt', `https://cognito-idp.${this.region}.amazonaws.com/${userPool.userPoolId}`, {
       jwtAudience: [userPoolClient.userPoolClientId],
     });
@@ -54,6 +58,7 @@ export class ApiStack extends cdk.Stack {
     // No CORS: only Vercel's server calls this, never the browser.
     this.httpApi = new apigwv2.HttpApi(this, 'HttpApi', {
       defaultAuthorizer: authorizer,
+      defaultAuthorizationScopes: [REQUIRED_ACCESS_SCOPE],
       createDefaultStage: false,
     });
 

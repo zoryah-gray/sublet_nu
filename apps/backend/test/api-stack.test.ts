@@ -1,5 +1,5 @@
 import { Match, Template } from 'aws-cdk-lib/assertions';
-import { ApiStack } from '../lib/api-stack';
+import { ApiStack, REQUIRED_ACCESS_SCOPE } from '../lib/api-stack';
 import { USERS_FN_RESERVED_CONCURRENCY } from '../lib/runtime-constants';
 import { AuthStack } from '../lib/auth-stack';
 import { DataStack } from '../lib/data-stack';
@@ -29,6 +29,23 @@ describe('ApiStack', () => {
     for (const route of routes) {
       expect(route.Properties.AuthorizationType).toBe('JWT');
       expect(route.Properties.AuthorizerId).toBeDefined();
+    }
+  });
+
+  it('requires the openid scope on every route, which rejects ID tokens at the Gateway', () => {
+    const routes = Object.values(api.findResources('AWS::ApiGatewayV2::Route'));
+    expect(routes.length).toBeGreaterThan(0);
+    for (const route of routes) {
+      expect(route.Properties.AuthorizationScopes).toEqual([REQUIRED_ACCESS_SCOPE]);
+    }
+    expect(REQUIRED_ACCESS_SCOPE).toBe('openid');
+  });
+
+  it('every app client requests the scope the routes require, so its access tokens carry it', () => {
+    const clients = Object.values(auth.findResources('AWS::Cognito::UserPoolClient'));
+    expect(clients.length).toBeGreaterThan(0);
+    for (const client of clients) {
+      expect(client.Properties.AllowedOAuthScopes).toContain(REQUIRED_ACCESS_SCOPE);
     }
   });
 

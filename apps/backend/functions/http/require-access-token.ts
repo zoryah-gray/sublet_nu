@@ -1,5 +1,5 @@
-// Every API handler calls this first. Cognito access tokens carry client_id, not aud, so the Gateway's audience check
-// also accepts a same-pool ID token; token_use is the one thing only the Lambda can check.
+// Every API handler calls this first. The Gateway's required scope already rejects an ID token (no scope claim); the
+// token_use check here is a second layer, and the sub and email checks are the only ones that validate identity claims.
 import type { APIGatewayProxyEventV2WithJWTAuthorizer } from 'aws-lambda';
 import { HttpError } from './http-error';
 

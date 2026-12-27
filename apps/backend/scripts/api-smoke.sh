@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Post-deploy smoke test for GET /users/me. Run by hand after `cdk deploy SubletNU-Api-dev`.
-# Proves what unit tests can't: Gateway rejects bad tokens with zero Lambda invocations, and
-# the Lambda itself rejects an ID token.
+# Proves what unit tests can't: Gateway rejects bad tokens, and an ID token (no openid scope),
+# with zero Lambda invocations.
 #
 # Env (tokens go in the environment, never argv, so they stay out of `ps` and shell history):
 #   API_URL        the ApiUrl output of SubletNU-Api-<env>, no trailing slash
@@ -50,9 +50,10 @@ window_start="$(date -u +%FT%TZ)"
 check "no token (Gateway)" 401 "$(status_of '')"
 check "tampered signature (Gateway)" 401 "$(status_of "$TAMPERED")"
 check "garbage token (Gateway)" 401 "$(status_of 'not-a-jwt')"
+check "ID token, no openid scope (Gateway)" 403 "$(status_of "$ID_TOKEN")"
 
 if [ -n "${FUNCTION_NAME:-}" ]; then
-  echo "Waiting 200 s for CloudWatch (it lags 1-3 min) to show whether those three calls reached the Lambda..."
+  echo "Waiting 200 s for CloudWatch (it lags 1-3 min) to show whether those four calls reached the Lambda..."
   sleep 200
   total="$(invocations_since "$window_start")"
   # CloudWatch prints floats ("3.0") or "None"; bash arithmetic can't, so awk does it.
@@ -60,7 +61,6 @@ if [ -n "${FUNCTION_NAME:-}" ]; then
   check "Gateway-rejected calls invoked UsersFn 0 times" 0 "$count"
 fi
 
-check "ID token (rejected inside the Lambda)" 401 "$(status_of "$ID_TOKEN")"
 check "access token" 200 "$(status_of "$ACCESS_TOKEN")"
 
 [ "$failures" -eq 0 ] && echo "All checks passed." || { echo "$failures check(s) failed."; exit 1; }

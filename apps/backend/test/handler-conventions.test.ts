@@ -1,6 +1,6 @@
 // Every API handler checks the token first and gets its DB connection only from getPool(). A handler that forgets
-// requireAccessToken is a silent bypass (Gateway accepts a same-pool ID token); one that opens its own Pool breaks the
-// max: 1 x reserved-concurrency connection budget (db/pool.ts).
+// requireAccessToken loses the sub and email validation (the Gateway scope check still rejects ID tokens); one that
+// opens its own Pool breaks the max: 1 x reserved-concurrency connection budget (db/pool.ts).
 
 import * as fs from 'fs';
 import * as path from 'path';
