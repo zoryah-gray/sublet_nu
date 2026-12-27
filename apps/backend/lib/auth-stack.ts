@@ -34,6 +34,40 @@ const APP_ORIGINS: Record<DeployEnvironment, string> = {
   prod: 'https://sublet-nu.vercel.app',
 };
 
+/**
+ * The settings every app client shares: public client (no secret, so the caller must use PKCE), Google only, code grant.
+ * Input: `environment` (DeployEnvironment), `userPoolClientName` (string), `refreshTokenValidity` (cdk.Duration)
+ * Returns: `cognito.UserPoolClientOptions`: options for userPool.addClient
+ */
+function appClientOptions(environment: DeployEnvironment, userPoolClientName: string, refreshTokenValidity: cdk.Duration): cognito.UserPoolClientOptions {
+  return {
+    userPoolClientName,
+    generateSecret: false,
+    supportedIdentityProviders: [cognito.UserPoolClientIdentityProvider.GOOGLE],
+    // A non-empty authFlows with every flow off leaves only ALLOW_REFRESH_TOKEN_AUTH.
+    // The default would also enable SRP and custom auth, which this pool never uses.
+    authFlows: { userSrp: false },
+    enableTokenRevocation: true,
+    preventUserExistenceErrors: true,
+    // Empty, not omitted: an omitted list lets a signed-in user write every attribute, email
+    // included. Google sign-in still rewrites email (the pool stays mutable); users can't.
+    writeAttributes: new cognito.ClientAttributes(),
+    // Explicit so the integration test can assert token exp - iat against it.
+    accessTokenValidity: cdk.Duration.hours(1),
+    idTokenValidity: cdk.Duration.hours(1),
+    refreshTokenValidity,
+    oAuth: {
+      flows: {
+        authorizationCodeGrant: true,
+      },
+      // The API requires the openid scope on every route (REQUIRED_ACCESS_SCOPE in api-stack.ts).
+      scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
+      callbackUrls: [`${APP_ORIGINS[environment]}/api/auth/callback/cognito`],
+      logoutUrls: [`${APP_ORIGINS[environment]}/`],
+    },
+  };
+}
+
 /** Cognito user pool with Google as the only identity provider (Authorization Code + PKCE) and its triggers: PreSignUp (domain gate), PostConfirmation (creates the users row), PreTokenGeneration (email/name claims). */
 export class AuthStack extends cdk.Stack {
   readonly utilsLayer: lambda.ILayerVersion;
@@ -43,6 +77,8 @@ export class AuthStack extends cdk.Stack {
   readonly preTokenGenerationFn: lambda.Function;
   readonly userPool: cognito.UserPool;
   readonly userPoolClient: cognito.UserPoolClient;
+  // dev only; its client ID is also accepted by the API's authorizer (bin/backend.ts).
+  readonly apiTestClient?: cognito.UserPoolClient;
 
   constructor(scope: Construct, id: string, props: AuthStackProps) {
     super(scope, id, props);
@@ -213,35 +249,18 @@ export class AuthStack extends cdk.Stack {
       },
     });
 
-    // Public client (no secret): the frontend must use PKCE.
-    const client = this.userPoolClient = userPool.addClient('WebClient', {
-      userPoolClientName: `subletnu-client-${environment}`,
-      generateSecret: false,
-      supportedIdentityProviders: [cognito.UserPoolClientIdentityProvider.GOOGLE],
-      // A non-empty authFlows with every flow off leaves only ALLOW_REFRESH_TOKEN_AUTH.
-      // The default would also enable SRP and custom auth, which this pool never uses.
-      authFlows: { userSrp: false },
-      enableTokenRevocation: true,
-      preventUserExistenceErrors: true,
-      // Empty, not omitted: an omitted list lets a signed-in user write every attribute, email
-      // included. Google sign-in still rewrites email (the pool stays mutable); users can't.
-      writeAttributes: new cognito.ClientAttributes(),
-      // Explicit so the integration test can assert token exp - iat against it.
-      accessTokenValidity: cdk.Duration.hours(1),
-      idTokenValidity: cdk.Duration.hours(1),
-      // Students re-login after 5 days; the frontend session cookies use the same max-age.
-      refreshTokenValidity: cdk.Duration.days(5),
-      oAuth: {
-        flows: {
-          authorizationCodeGrant: true,
-        },
-        scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
-        callbackUrls: [`${APP_ORIGINS[environment]}/api/auth/callback/cognito`],
-        logoutUrls: [`${APP_ORIGINS[environment]}/`],
-      },
-    });
+    // Students re-login after 5 days; the frontend session cookies use the same max-age.
+    const client = this.userPoolClient = userPool.addClient('WebClient', appClientOptions(environment, `subletnu-client-${environment}`, cdk.Duration.days(5)));
     // The client can't list GOOGLE until the provider exists.
     client.node.addDependency(googleProvider);
+
+    // dev only: the CI live API test refreshes this client's token. Its 30-day refresh token is a long-lived credential
+    // for a real account, so it never exists in prod.
+    if (environment === 'dev') {
+      this.apiTestClient = userPool.addClient('ApiTestClient', appClientOptions(environment, `subletnu-api-test-${environment}`, cdk.Duration.days(30)));
+      this.apiTestClient.node.addDependency(googleProvider);
+      new cdk.CfnOutput(this, 'ApiTestClientId', { value: this.apiTestClient.userPoolClientId });
+    }
 
     new cdk.CfnOutput(this, 'CognitoDomainUrl', { value: userPoolDomain.baseUrl() });
     new cdk.CfnOutput(this, 'UserPoolId', { value: userPool.userPoolId });

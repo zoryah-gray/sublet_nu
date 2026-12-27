@@ -1,18 +1,41 @@
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { ApiStack, REQUIRED_ACCESS_SCOPE } from '../lib/api-stack';
 import { USERS_FN_RESERVED_CONCURRENCY } from '../lib/runtime-constants';
-import { AuthStack } from '../lib/auth-stack';
+import { AuthStack, type DeployEnvironment } from '../lib/auth-stack';
 import { DataStack } from '../lib/data-stack';
 import { TEST_ENV, testApp } from './cdk-test-app';
 
-/** Synthesizes Data, Auth and Api; returns Auth and Api templates. */
-function synth(): { auth: Template; api: Template } {
+/**
+ * Synthesizes Data, Auth and Api the way bin/backend.ts wires them (the dev test client joins the audience).
+ * Input: `environment` (DeployEnvironment, optional, default 'dev')
+ * Returns: `{ auth: Template, api: Template }`: the Auth and Api templates
+ */
+function synth(environment: DeployEnvironment = 'dev'): { auth: Template; api: Template } {
   const app = testApp();
   const data = new DataStack(app, 'Data', { env: TEST_ENV });
-  const auth = new AuthStack(app, 'Auth', { env: TEST_ENV, environment: 'dev', vpc: data.vpc, dbInstance: data.dbInstance });
-  const api = new ApiStack(app, 'Api', { env: TEST_ENV, vpc: data.vpc, dbInstance: data.dbInstance, userPool: auth.userPool, userPoolClient: auth.userPoolClient });
+  const auth = new AuthStack(app, 'Auth', { env: TEST_ENV, environment, vpc: data.vpc, dbInstance: data.dbInstance });
+  const api = new ApiStack(app, 'Api', {
+    env: TEST_ENV,
+    vpc: data.vpc,
+    dbInstance: data.dbInstance,
+    userPool: auth.userPool,
+    userPoolClient: auth.userPoolClient,
+    extraAudienceClientIds: auth.apiTestClient ? [auth.apiTestClient.userPoolClientId] : [],
+  });
   return { auth: Template.fromStack(auth), api: Template.fromStack(api) };
 }
+
+describe('ApiStack audience', () => {
+  it('accepts the web client and the test client in dev', () => {
+    const [authorizer] = Object.values(synth('dev').api.findResources('AWS::ApiGatewayV2::Authorizer'));
+    expect(authorizer.Properties.JwtConfiguration.Audience).toHaveLength(2);
+  });
+
+  it('accepts only the web client in prod', () => {
+    const [authorizer] = Object.values(synth('prod').api.findResources('AWS::ApiGatewayV2::Authorizer'));
+    expect(authorizer.Properties.JwtConfiguration.Audience).toHaveLength(1);
+  });
+});
 
 describe('ApiStack', () => {
   const { auth, api } = synth();

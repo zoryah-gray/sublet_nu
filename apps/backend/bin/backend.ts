@@ -59,6 +59,7 @@ const api = new ApiStack(app, `SubletNU-Api-${environment}`, {
   dbInstance: data.dbInstance,
   userPool: auth.userPool,
   userPoolClient: auth.userPoolClient,
+  extraAudienceClientIds: auth.apiTestClient ? [auth.apiTestClient.userPoolClientId] : [],
 });
 
 new MonitoringStack(app, `SubletNU-Monitoring-${environment}`, {

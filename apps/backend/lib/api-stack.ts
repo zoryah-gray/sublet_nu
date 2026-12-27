@@ -21,6 +21,8 @@ export interface ApiStackProps extends cdk.StackProps {
   dbInstance: rds.DatabaseInstance;
   userPool: cognito.IUserPool;
   userPoolClient: cognito.IUserPoolClient;
+  // Other app clients of the same pool whose tokens the API accepts (the dev test client).
+  extraAudienceClientIds?: string[];
 }
 
 // Gateway must return 429s before Lambda's reserved-concurrency limit does, because a throttled Lambda surfaces through
@@ -44,7 +46,7 @@ export class ApiStack extends cdk.Stack {
 
   constructor(scope: Construct, id: string, props: ApiStackProps) {
     super(scope, id, props);
-    const { vpc, dbInstance, userPool, userPoolClient } = props;
+    const { vpc, dbInstance, userPool, userPoolClient, extraAudienceClientIds = [] } = props;
 
     cdk.Tags.of(this).add('Project', 'SubletNU');
 
@@ -52,7 +54,7 @@ export class ApiStack extends cdk.Stack {
     // Its audience check accepts an ID token (aud) as well as an access token (client_id); the default scope below is what
     // rejects the ID token, which carries no scope claim. require-access-token.ts repeats the token_use check in the Lambda.
     const authorizer = new HttpJwtAuthorizer('CognitoJwt', `https://cognito-idp.${this.region}.amazonaws.com/${userPool.userPoolId}`, {
-      jwtAudience: [userPoolClient.userPoolClientId],
+      jwtAudience: [userPoolClient.userPoolClientId, ...extraAudienceClientIds],
     });
 
     // No CORS: only Vercel's server calls this, never the browser.
