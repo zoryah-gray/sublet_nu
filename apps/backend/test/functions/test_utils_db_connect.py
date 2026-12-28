@@ -19,7 +19,11 @@ def fresh_utils(monkeypatch: pytest.MonkeyPatch):
 
 
 def logged_events(capsys) -> list[dict]:
-    """Parses every printed line as JSON. Output: list of log objects."""
+    """Parses every printed line as JSON.
+
+    Input: `capsys` (untyped)
+    Returns: `list[dict]`: list of log objects
+    """
     return [json.loads(line) for line in capsys.readouterr().out.splitlines()]
 
 

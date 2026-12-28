@@ -15,7 +15,11 @@ const RACERS = 11;
 const clients = Array.from({ length: RACERS + 1 }, () => new Client({ connectionString: databaseUrl }));
 const [admin, ...racers] = clients;
 
-/** Calls ensure_user once per argument set, each on its own connection at the same time. Output: settled results. */
+/**
+ * Calls ensure_user once per argument set, each on its own connection at the same time.
+ * Input: `calls` ([string, string][])
+ * Returns: `Promise<PromiseSettledResult<string>[]>`: settled results
+ */
 function race(calls: [string, string][]): Promise<PromiseSettledResult<string>[]> {
   return Promise.allSettled(calls.map(async ([sub, email], i) => {
     const { rows } = await racers[i].query<{ id: string }>('SELECT ensure_user($1, $2, NULL) AS id', [sub, email]);
@@ -38,7 +42,8 @@ async function ensureUserDefinition(): Promise<string> {
 
 /**
  * Inside the current transaction: makes every insert of an exhaust.* email lose its
- * display name, then calls ensure_user once. Output: the error and how many inserts it tried.
+ * display name, then calls ensure_user once.
+ * Returns: `{ code: string; constraint: string; attempts: number }`: the error and how many inserts it tried
  */
 async function attemptsUntilExhausted(): Promise<{ code: string; constraint: string; attempts: number }> {
   await admin.query('ALTER SEQUENCE test_name_attempts RESTART');

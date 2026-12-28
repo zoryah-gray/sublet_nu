@@ -12,7 +12,11 @@ const client = new Client({ connectionString: databaseUrl });
 const upSql = migrationSql(MIGRATION, 'up');
 const downSql = migrationSql(MIGRATION, 'down');
 
-/** Inserts a users row with no campus (only possible after down). Output: its id. */
+/**
+ * Inserts a users row with no campus (only possible after down).
+ * Input: `email` (string)
+ * Returns: `Promise<string>`: its id
+ */
 async function insertWithoutCampus(email: string): Promise<string> {
   const result = await client.query<{ id: string }>(
     `INSERT INTO users (cognito_sub, display_name, email) VALUES (gen_random_uuid(), $1, $2) RETURNING id`,

@@ -1,81 +1,35 @@
-// Sublet reads for the public /browse path. Everything here goes through the
-// public_sublets view, so exact location columns and non-public rows are
-// unreachable by construction (see 1793032424185_add-public-safe-columns).
-//
-// SQL is assembled only from static fragments in this file. Caller-supplied
-// values (search text, rents, place type, dates, paging, term ranges) are
-// always bound parameters — never concatenated into the SQL text. Sort is
-// allow-listed and selects one of the fixed ORDER BY fragments below.
+// Reads only the public_sublets view, so exact location columns and non-public rows are unreachable
+// (1793032424185_add-public-safe-columns). SQL is built from static fragments; every caller value is a
+// bound parameter, and sort only selects one of the fixed ORDER BY fragments.
 
 import type { ClientBase } from 'pg';
-import {
-  MAX_SEARCH_LENGTH,
-  YEAR_LONG_WINDOW_DAYS,
-  buildTermsForDate,
-  offeredTerms,
-  termSelectionBounds,
-  validateTermSelection,
-  type AcademicCalendarYear,
-  type Term,
-  type TermSelectionResult,
-} from '@sublet-nu/shared';
+import { DAY_MS, DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, MAX_SEARCH_LENGTH, YEAR_LONG_WINDOW_DAYS } from '@sublet-nu/shared/constants';
+import { buildTermsForDate, offeredTerms, termSelectionBounds, validateTermSelection } from '@sublet-nu/shared/terms';
+import type { AcademicCalendarYear, PlaceType, PublicSubletSearchRow, SortOrder, Term, TermSelectionResult } from '@sublet-nu/shared/types';
 
-/** Anything that can run a parameterized query: a pg Client, PoolClient or Pool. */
+export { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, MAX_SEARCH_LENGTH };
+
+/** A pg Client, PoolClient or Pool. */
 export type Queryable = Pick<ClientBase, 'query'>;
 
-export type SearchSort = 'new' | 'asc' | 'desc';
-export type PlaceType = 'entire' | 'private';
-
-/** One option per /browse filter (browse-filters-client.tsx), plus paging. */
+/** One option per /browse filter, plus paging. */
 export type SearchSubletsOptions = {
   minRent?: number;
   maxRent?: number;
-  /**
-   * 'asc' / 'desc' = by rent (overrides relevance); 'new' = newest first.
-   * Omitted: relevance when there's search text, else newest first.
-   */
-  sort?: SearchSort;
+  /** 'asc' / 'desc' sort by rent (overrides relevance); 'new' is newest first. Omitted: relevance with search text, else newest first. */
+  sort?: SortOrder;
   placeType?: PlaceType;
-  /**
-   * Requested stay, 'YYYY-MM-DD' move-in and move-out (both or neither).
-   * Matches listings available for the whole stay.
-   */
+  /** Requested stay as 'YYYY-MM-DD' move-in and move-out (both or neither): matches listings available the whole stay. */
   availableFrom?: string;
   availableTo?: string;
   /** 1-based. */
   page?: number;
   pageSize?: number;
-  /**
-   * Term ids such as ['fall-2026', 'winter-2027']: one contiguous run of
-   * current/upcoming terms. Matches listings that count every selected term
-   * (14+ days each; year-long rule — packages/shared/src/terms.ts).
-   */
+  /** Term ids like ['fall-2026', 'winter-2027'], one contiguous run of current/upcoming terms; matches listings counting every selected term (packages/shared/src/terms.ts). */
   terms?: string[];
   /** 'YYYY-MM-DD'; decides which terms are current. Defaults to today in Chicago. */
   today?: string;
 };
-
-export type PublicSubletSearchRow = {
-  id: string;
-  title: string;
-  approximateStreet: string;
-  city: string;
-  monthlyRent: number;
-  placeType: string;
-  createdAt: Date;
-  /** 'YYYY-MM-DD'. With moveOutDate, enough to derive term badges (termBadges). */
-  startDate: string;
-  /** 'YYYY-MM-DD', the move-out day (stored range upper bound − 1). */
-  moveOutDate: string;
-  /** ts_rank against the search text; null when no search text was given. */
-  rank: number | null;
-};
-
-/** Matches ITEMS_PER_PAGE on the frontend's /browse page. */
-export const DEFAULT_PAGE_SIZE = 6;
-export const MAX_PAGE_SIZE = 100;
-// Counted in code points after trimming; shared with the frontend search box.
-export { MAX_SEARCH_LENGTH };
 
 // C0 controls and DEL, except tab / LF / CR, which the parser treats as spaces.
 // NUL in particular makes Postgres raise 22021 instead of searching.
@@ -89,15 +43,13 @@ const ISO_DATE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 
 // Fixed fragments; the tiebreaker follows the rent direction so one
 // (monthly_rent, id) index can serve both with a forward or backward scan.
-const ORDER_BY: Record<SearchSort, string> = {
+const ORDER_BY: Record<SortOrder, string> = {
   new: 'created_at DESC, id',
   asc: 'monthly_rent ASC, id ASC',
   desc: 'monthly_rent DESC, id DESC',
 };
 const PLACE_TYPES: readonly PlaceType[] = ['entire', 'private'];
-/** Longest requested stay accepted (2 years). */
 const MAX_STAY_DAYS = 731;
-const DAY_MS = 86_400_000;
 
 // The calendar changes once a year, by migration, but a term filter needs it on
 // every search: cached per process so filtered searches don't pay an extra
@@ -114,14 +66,10 @@ const TERM_RULES: Record<Exclude<TermSelectionResult, { ok: true }>['reason'], s
   gap: 'must be consecutive terms',
 };
 
-/**
- * Invalid caller input, raised before any SQL is sent. The message names the
- * rule but never repeats the value, so it is safe to show to the user.
- */
+/** Invalid caller input, raised before any SQL is sent. The message names the rule but never repeats the value, so it is safe to show the user. */
 export class SearchInputError extends RangeError {
   readonly field: SearchInputField;
 
-  /** Records which input field broke which rule. */
   constructor(field: SearchInputField, rule: string) {
     super(`${field} ${rule}`);
     this.name = 'SearchInputError';
@@ -143,19 +91,10 @@ type SearchRow = {
 };
 
 /**
- * Full-text search over public listings' titles, combined with every /browse
- * filter (rent, place type, quarters, requested stay), sort and offset
- * pagination.
- *
- * Empty or whitespace-only `query` applies no search filter (newest first, like
- * unfiltered /browse). Otherwise the text goes through websearch_to_tsquery
- * ('english'): unquoted words are ANDed in any order, stopwords are dropped,
- * and a query of only stopwords or symbols matches nothing. Results are ordered
- * by ts_rank, with id as the tiebreaker so pages never overlap or skip rows.
- *
- * Throws SearchInputError (a RangeError) for invalid input — see
- * validateSearchInput and resolveTermFilter — before the listings query is
- * sent. A term filter first reads academic_calendar to validate against.
+ * Full-text search over public listings' titles plus every /browse filter, sort and offset paging.
+ * Empty query = no text filter; otherwise websearch_to_tsquery('english') ranked by ts_rank, id as tiebreaker so pages never overlap. Throws SearchInputError before any listings query.
+ * Input: `db` (Queryable), `query` (string), `options` (SearchSubletsOptions)
+ * Returns: `Promise<PublicSubletSearchRow[]>`: one page of rows
  */
 export async function searchSublets(
   db: Queryable,
@@ -168,7 +107,7 @@ export async function searchSublets(
   const termFilter = options.terms === undefined ? undefined : await resolveTermFilter(db, options.terms, options.today);
 
   const values: unknown[] = [];
-  /** Binds a value and returns its placeholder ($1, $2, ...) — the only way a value enters the SQL. */
+  // The only way a value enters the SQL: returns its placeholder ($1, $2, ...).
   const bind = (value: unknown) => {
     values.push(value);
     return `$${values.length}`;
@@ -180,8 +119,7 @@ export async function searchSublets(
   let orderBy = 'created_at DESC, id';
 
   if (searchText !== '') {
-    // Same column the GIN index is on (title_search), same config the column
-    // was generated with ('english'); otherwise the index can't be used.
+    // Must match the GIN-indexed column (title_search) and its 'english' config, or the index goes unused.
     const tsquery = `websearch_to_tsquery('english', ${bind(searchText)})`;
     where.push(`title_search @@ ${tsquery}`);
     rank = `ts_rank(title_search, ${tsquery})`;
@@ -192,32 +130,27 @@ export async function searchSublets(
   if (options.maxRent !== undefined) where.push(`monthly_rent <= ${bind(options.maxRent)}`);
   if (options.placeType) where.push(`place_type = ${bind(options.placeType)}`);
   if (options.availableFrom && options.availableTo) {
-    // Built with '[]' exactly like stored listings, so containment means the
-    // listing's move-in is on/before the requested one and its move-out
-    // on/after the requested one. Served by idx_sublets_date_range (GiST @>).
+    // Built with '[]' like stored listings, so containment means move-in on/before and move-out on/after the requested stay. Served by idx_sublets_date_range (GiST @>).
     where.push(`availability_date_range @> daterange(${bind(options.availableFrom)}::date, ${bind(options.availableTo)}::date, '[]')`);
   }
   if (termFilter) {
-    // The term rule as plain bounds (termSelectionBounds), bound as values: the
-    // planner estimates lower()/upper() comparisons from the expression
-    // statistics in 1793123266286, so it can still walk the newest-first index
-    // (report pass 6). The stored upper bound is move-out + 1.
+    // The term rule as plain bounds (termSelectionBounds): the planner estimates lower()/upper() comparisons
+    // from the expression statistics in 1793123266286, so it can still walk the newest-first index.
+    // The stored upper bound is move-out + 1.
     where.push(`lower(availability_date_range) <= ${bind(termFilter.startOnOrBefore)}::date`);
     where.push(`upper(availability_date_range) > ${bind(termFilter.moveOutOnOrAfter)}::date`);
     where.push(`upper(availability_date_range) - lower(availability_date_range) > ${bind(termFilter.minNights)}`);
 
-    /** Days the listing (move-out not counted) overlaps a term, with the term's dates bound. */
+    // Days the listing (move-out not counted) overlaps a term.
     const overlap = (term: Term) =>
       `greatest(0, least(upper(availability_date_range) - 1, ${bind(term.end)}::date)`
       + ` - greatest(lower(availability_date_range), ${bind(term.start)}::date))`;
     const dropped: string[] = [];
     if (termFilter.firstNextYear) dropped.push(`${overlap(termFilter.firstNextYear)} > ${overlap(termFilter.first)}`);
     if (termFilter.lastPrevYear) dropped.push(`${overlap(termFilter.lastPrevYear)} >= ${overlap(termFilter.last)}`);
-    // A year-long lease counts a repeated quarter only at its end with more
-    // days (earlier on a tie), so it can't match a selection whose first or
-    // last term is the end it gives up. The nights range (a safe superset of
-    // every year-long lease, 352–374) comes first: it has planner statistics,
-    // so the planner sees this clause removes almost nothing.
+    // A year-long lease counts a repeated quarter only at its end with more days (earlier on a tie), so it can't
+    // match a selection whose first or last term is the end it gives up. The nights range (a superset of every
+    // year-long lease, 352-374) comes first because it has planner statistics, so the planner sees this removes little.
     if (dropped.length) {
       const anniversary = `(lower(availability_date_range) + interval '1 year')::date`;
       where.push(`NOT (upper(availability_date_range) - lower(availability_date_range)`
@@ -254,12 +187,19 @@ export async function searchSublets(
   }));
 }
 
-/** Drops the cached calendar (tests, or after a calendar migration in a long-lived process). */
+/**
+ * Drops the cached calendar (for tests, or after a calendar migration in a long-lived process).
+ * Returns: `void`
+ */
 export function clearAcademicCalendarCache(): void {
   calendarCache = undefined;
 }
 
-/** The academic calendar, read at most once per CALENDAR_TTL_MS. */
+/**
+ * The academic calendar, read at most once per CALENDAR_TTL_MS.
+ * Input: `db` (Queryable)
+ * Returns: `Promise<AcademicCalendarYear[]>`
+ */
 function cachedAcademicCalendar(db: Queryable): Promise<AcademicCalendarYear[]> {
   if (!calendarCache || Date.now() - calendarCache.loadedAt > CALENDAR_TTL_MS) {
     const calendar = loadAcademicCalendar(db);
@@ -272,7 +212,11 @@ function cachedAcademicCalendar(db: Queryable): Promise<AcademicCalendarYear[]> 
   return calendarCache.calendar;
 }
 
-/** Reads every academic_calendar row (a few rows; changes once a year). */
+/**
+ * Reads every academic_calendar row.
+ * Input: `db` (Queryable)
+ * Returns: `Promise<AcademicCalendarYear[]>`
+ */
 export async function loadAcademicCalendar(db: Queryable): Promise<AcademicCalendarYear[]> {
   const result = await db.query<{
     academic_year: number;
@@ -292,15 +236,18 @@ export async function loadAcademicCalendar(db: Queryable): Promise<AcademicCalen
   }));
 }
 
-/** Today's date in Chicago as 'YYYY-MM-DD' — the campus calendar day. */
+/**
+ * Today's date in Chicago, the campus calendar day.
+ * Returns: `string`: 'YYYY-MM-DD'
+ */
 function chicagoToday(): string {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
 }
 
 /**
- * Validates term ids against the current calendar and returns the selection's
- * first and last terms with its date bounds. Throws SearchInputError('terms')
- * for an invalid selection.
+ * Validates term ids against the current calendar. Throws SearchInputError('terms') for an invalid selection.
+ * Input: `db` (Queryable), `ids` (string[]), `today` (string, default today in Chicago)
+ * Returns: the selection's first and last `Term` plus its date bounds (termSelectionBounds)
  */
 async function resolveTermFilter(db: Queryable, ids: string[], today = chicagoToday()) {
   const terms = buildTermsForDate(await cachedAcademicCalendar(db), today);
@@ -313,13 +260,21 @@ async function resolveTermFilter(db: Queryable, ids: string[], today = chicagoTo
   };
 }
 
-/** Whether a value is a real 'YYYY-MM-DD' date (Date.parse rolls '2026-02-31' to Mar 3, so round-trip it). */
+/**
+ * Whether a value is a real 'YYYY-MM-DD' date; round-trips it because Date.parse rolls '2026-02-31' to Mar 3.
+ * Input: `value` (unknown)
+ * Returns: `boolean`
+ */
 function isIsoDate(value: unknown): value is string {
   return typeof value === 'string' && ISO_DATE.test(value)
     && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0, 10) === value;
 }
 
-/** Requested stay: both dates or neither, real dates, move-out after move-in, at most MAX_STAY_DAYS. */
+/**
+ * Requested stay: both dates or neither, real dates, move-out after move-in, at most MAX_STAY_DAYS.
+ * Input: `from` (unknown), `to` (unknown)
+ * Returns: `void`; throws SearchInputError
+ */
 function validateStayDates(from: unknown, to: unknown): void {
   if (from !== undefined && !isIsoDate(from)) throw new SearchInputError('availableFrom', 'must be a YYYY-MM-DD date');
   if (to !== undefined && !isIsoDate(to)) throw new SearchInputError('availableTo', 'must be a YYYY-MM-DD date');
@@ -332,9 +287,9 @@ function validateStayDates(from: unknown, to: unknown): void {
 }
 
 /**
- * Rejects input that would otherwise surface as a raw Postgres error (NUL,
- * non-numeric rents) or silently return nothing (NaN / Infinity rents).
- * Runtime checks, not just types: callers pass values parsed from the URL.
+ * Rejects input that would surface as a raw Postgres error (NUL, non-numeric rents) or silently match nothing (NaN / Infinity rents). Runtime checks because callers pass values parsed from the URL.
+ * Input: `query` (unknown), `options` (SearchSubletsOptions)
+ * Returns: `void`; throws SearchInputError
  */
 function validateSearchInput(query: unknown, options: SearchSubletsOptions): void {
   if (typeof query !== 'string') throw new SearchInputError('query', 'must be a string');

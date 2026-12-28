@@ -1,6 +1,6 @@
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { DataStack } from '../lib/data-stack';
-import { TestUserResetStack } from '../lib/test-user-reset-stack';
+import { TestUserResetStack } from '../lib/one-time-stacks/test-user-reset-stack';
 import type { DeployEnvironment } from '../lib/auth-stack';
 import { TEST_ENV, testApp } from './cdk-test-app';
 

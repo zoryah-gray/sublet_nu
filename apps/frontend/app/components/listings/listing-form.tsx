@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { ChevronLeftIcon, ChevronRightIcon, CheckIcon } from '@heroicons/react/24/outline';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { termBadges } from '@sublet-nu/shared';
+import { termBadges } from '@sublet-nu/shared/terms';
 import { QUARTER_COLORS, type ListingFormData } from '@/app/lib/definitions';
 import { formatFullAddress } from '@/app/lib/util-address';
 import { ACADEMIC_TERMS } from '@/app/lib/academic-terms';
@@ -72,7 +72,6 @@ function validateStep2(data: ListingFormData): Record<string, string> {
   return errors;
 }
 
-// ─── Helper components ────────────────────────────────────────────────────────
 
 function FieldGroup({
   label,
@@ -144,7 +143,6 @@ function ReviewRow({ label, value }: { label: string; value: React.ReactNode }) 
   );
 }
 
-// ─── Main form ────────────────────────────────────────────────────────────────
 
 interface ListingFormProps {
   mode: 'new' | 'edit';

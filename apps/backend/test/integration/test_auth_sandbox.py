@@ -25,6 +25,7 @@ import urllib.error
 import urllib.request
 
 import pytest
+from botocore.exceptions import ClientError
 
 pytestmark = pytest.mark.skipif(
     os.environ.get('SUBLETNU_SANDBOX') != '1',
@@ -33,7 +34,11 @@ pytestmark = pytest.mark.skipif(
 
 
 def required_env(name: str) -> str:
-    """Returns an env var or fails loudly. Input: name. Output: value."""
+    """Returns an env var or fails loudly.
+
+    Input: `name` (str)
+    Returns: `str`: value
+    """
     value = os.environ.get(name)
     if not value:
         raise RuntimeError(f'{name} is required for the sandbox integration tests')
@@ -41,18 +46,22 @@ def required_env(name: str) -> str:
 
 
 def jwt_claims(token: str) -> dict:
-    """
-    Decodes a JWT payload without verifying it. 
-    Input: token 
-    Output: claims dict
+    """Decodes a JWT payload without verifying it.
+
+    Input: `token` (str)
+    Returns: `dict`: the claims
     """
     payload = token.split('.')[1]
     return json.loads(base64.urlsafe_b64decode(payload + '=' * (-len(payload) % 4)))
 
 
 def call_api(token: str) -> tuple[int, str]:
-    """GETs SANDBOX_API_URL with a bearer token. Input: token. Output: (status, body)."""
-    request = urllib.request.Request(os.environ['SANDBOX_API_URL'], headers={'Authorization': token})
+    """GETs SANDBOX_API_URL with a bearer token.
+
+    Input: `token` (str)
+    Returns: `tuple[int, str]`: (status, body)
+    """
+    request = urllib.request.Request(os.environ['SANDBOX_API_URL'], headers={'Authorization': f'Bearer {token}'})
     try:
         with urllib.request.urlopen(request, timeout=10) as response:
             return response.status, response.read().decode()
@@ -133,3 +142,31 @@ def test_federated_signup_created_users_row(access_token: str) -> None:
             assert cur.fetchone()[0] == 1
     finally:
         conn.close()
+
+
+def test_app_client_write_list_excludes_email(cognito) -> None:
+    """The live app client's write list omits email (auth-stack.ts writeAttributes), so a user's token can't change it."""
+    client = cognito.describe_user_pool_client(
+        UserPoolId=required_env('SANDBOX_USER_POOL_ID'),
+        ClientId=required_env('SANDBOX_CLIENT_ID'),
+    )['UserPoolClient']
+    # An omitted list means every attribute is writable, so the key must be present.
+    assert 'WriteAttributes' in client
+    assert 'email' not in client['WriteAttributes']
+
+
+def test_signed_in_user_cannot_change_email(cognito, access_token: str) -> None:
+    """A signed-in user's token is refused when it tries to change email, and the stored email is unchanged.
+
+    Writes the seeded user's current email back, so a missing lock changes nothing. The token has
+    no aws.cognito.signin.user.admin scope, so this proves the end-to-end refusal; the write-list
+    test above is the check on the lock itself.
+    """
+    claims = jwt_claims(access_token)
+    with pytest.raises(ClientError):
+        cognito.update_user_attributes(
+            AccessToken=access_token,
+            UserAttributes=[{'Name': 'email', 'Value': claims['email']}],
+        )
+    stored = cognito.admin_get_user(UserPoolId=required_env('SANDBOX_USER_POOL_ID'), Username=claims['username'])
+    assert {attribute['Name']: attribute['Value'] for attribute in stored['UserAttributes']}['email'] == claims['email']

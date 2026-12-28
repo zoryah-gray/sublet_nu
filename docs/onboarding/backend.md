@@ -6,13 +6,13 @@
 
 | Piece | Where | Deployed? |
 |---|---|---|
-| Billing guardrails: SNS topic + 4 budgets | `lib/backend-stack.ts` → `BackendStack` | Yes |
+| Billing guardrails: SNS topic + 4 budgets | `lib/budget-alerts-stack.ts` → `BudgetAlertsStack` (stack ID `BackendStack`) | Yes |
 | VPC (2 isolated subnets, no NAT) + RDS Postgres 17, db.t4g.micro | `lib/data-stack.ts` → `SubletNU-Data-<env>` | Not yet |
 | Cognito user pool, Google IdP, app client, 2 trigger Lambdas, utils Layer | `lib/auth-stack.ts` → `SubletNU-Auth-<env>` | Not yet |
 | `MigrationRunnerFn` (Node, invoke-only, runs as `migrator_role`) | `lib/migration-stack.ts` → `SubletNU-Migration-<env>` | Not yet |
 | **One-time** `BootstrapMigratorRoleFn` + Secrets Manager endpoint (creates `app_user`, `migrator_role`; destroy after use) | `lib/bootstrap-migrator-role-stack.ts` → `SubletNU-BootstrapMigratorRole-<env>`, only with `-c bootstrapMigrator=true` | Not yet |
 | **One-time** `RoleSettingsFn` + Secrets Manager endpoint (sets `app_user`'s `statement_timeout` 5s, `lock_timeout` 2s, `idle_in_transaction_session_timeout` 10s; creates the `reconcile_reader` login; destroy after use) | `lib/role-settings-stack.ts` → `SubletNU-RoleSettings-<env>`, only with `-c roleSettings=true` | Not yet |
-| 7 CloudWatch alarms (RDS connections/storage, Cognito federation throttles, Lambda throttles, provisioning errors, email conflicts) → the BackendStack alerts topic | `lib/monitoring-stack.ts` → `SubletNU-Monitoring-<env>` | Not yet |
+| 7 CloudWatch alarms (RDS connections/storage, Cognito federation throttles, Lambda throttles, provisioning errors, email conflicts) → the budget-alerts topic | `lib/monitoring-stack.ts` → `SubletNU-Monitoring-<env>` | Not yet |
 | `UsersSubsListFn` (read-only, `reconcile_reader`): active users' subs for `scripts/reconcile-users.sh`, run monthly by `.github/workflows/reconcile-users.yml` | `lib/reconcile-stack.ts` → `SubletNU-Reconcile-<env>` (permanent; $0 idle) | Not yet |
 | Schema + migrations (node-pg-migrate, raw SQL) | `db/migrations/`, snapshot in `db/schema.sql`. The Lambdas that apply them and set up roles: `db/admin/` | Local docker + CI only |
 | CI: typecheck, migrate up → down-all → up, jest DB tests | `.github/workflows/ci-backend.yml` | — |
@@ -72,10 +72,35 @@ sequenceDiagram
 |---|---|---|
 | 1: PreSignUp domain gate (pure) | `test/functions/test_pre_sign_up.py` | CI + `python -m pytest` (from `apps/backend`) |
 | 1: PostConfirmation against local Postgres | `test/functions/test_post_confirmation.py` | CI. Locally needs `DATABASE_URL` (docker `db`) |
+| 1: access-token guard, session resolution, GET /users/me | `test/functions/require-access-token.test.ts`, `test/db/resolve-session.db.test.ts`, `test/db/get-users-me.db.test.ts` | CI. DB tests need `DATABASE_URL` (docker `db`) |
+| 1: Pre Token Generation trigger | `test/functions/test_pre_token_generation.py` | CI + `python -m pytest` |
+| 1: API / monitoring stacks, log-string pin | `test/api-stack.test.ts`, `test/monitoring-stack.test.ts`, `test/runtime-constants.test.ts` | CI (jest) |
+| 2: deployed API: 401 (bad token) and 403 (ID token) at Gateway with zero Lambda invocations | `scripts/api-smoke.sh` | Manual, after `cdk deploy SubletNU-Api-dev` |
 | 2: real sandbox Cognito + RDS (tokens, authorizer, IAM DB auth) | `test/integration/test_auth_sandbox.py` | Manual only: `SUBLETNU_SANDBOX=1` plus env listed in the file |
+| 2: deployed `GET /users/me` with real tokens (status, body, ID-token rejection) | `test/integration/test_api_live.py` | CI after each deploy on `main` (`live-api-test` job); by hand with `SUBLETNU_LIVE_API=1` and the env listed in the file. See § Live API test token |
 | 3: E2E route guards | `apps/frontend/e2e/auth.spec.ts` | Manual: `npm run test:e2e -w apps/frontend` |
 
-Python test deps: `pip install -r apps/backend/requirements-dev.txt`. TypeScript DB tests: `npm test -w apps/backend` (jest).
+Python test deps: `pip install -r apps/backend/requirements-dev.txt`. TypeScript DB tests: `npm test -w apps/backend` (jest). It runs every suite except `session-pressure.db.test.ts` in parallel, then runs that one alone (`npm run test:pressure`): it saturates `users` writes under a 2 s `lock_timeout` and gets flaky when other suites share the DB. A bare `npx jest` runs everything at once and can flake.
+
+## Live API test token
+
+The `live-api-test` job (and `test/integration/test_api_live.py`) refreshes a token for a domain-valid test Google account through `ApiTestClient`, a dev-only Cognito app client (30-day refresh token, rotation off). `dev` is the environment real students use, so treat this refresh token like a password for that account: it lives only in a GitHub secret, never in a file, issue, log or chat.
+
+Create or rotate it (no frontend, no AWS credentials; do this at least every 30 days and whenever the job fails with "test refresh token expired or revoked"):
+
+1. Read the stack outputs `ApiTestClientId` (SubletNU-Auth-dev), `CognitoDomainUrl` (SubletNU-Auth-dev) and `ApiUrl` (SubletNU-Api-dev) from the CloudFormation console.
+2. Make a PKCE pair in a terminal: `verifier=$(openssl rand -base64 48 | tr -d '=+/' | cut -c1-64)`, then `challenge=$(printf %s "$verifier" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')`.
+3. Open `<CognitoDomainUrl>/oauth2/authorize?response_type=code&client_id=<ApiTestClientId>&redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Fapi%2Fauth%2Fcallback%2Fcognito&scope=openid+email+profile&code_challenge=<challenge>&code_challenge_method=S256` in a browser and sign in with the test Google account. Use a dedicated test account, not your own: the refresh token is a 30-day credential for whoever it signs in as.
+4. Stop any local dev server on port 3000 first, or it will answer the redirect and spend the code. The browser should land on a `localhost:3000/...` page that fails to load. Copy the `code` value from its address bar (it works once, for about a minute).
+5. Exchange it: `curl -s -X POST <CognitoDomainUrl>/oauth2/token -H 'Content-Type: application/x-www-form-urlencoded' --data-urlencode grant_type=authorization_code --data-urlencode client_id=<ApiTestClientId> --data-urlencode code=<code> --data-urlencode code_verifier="$verifier" --data-urlencode redirect_uri=http://localhost:3000/api/auth/callback/cognito`. Copy only the `refresh_token` value; do not paste the response anywhere.
+6. In GitHub, set the repository secret `LIVE_API_REFRESH_TOKEN` to it, and the repository variables `LIVE_API_URL` (no trailing slash), `LIVE_COGNITO_DOMAIN` and `LIVE_CLIENT_ID`. Clear the terminal history of the `curl` line and the `verifier`.
+7. To cancel a token (leak or rotation), revoke it: `curl -s -X POST <CognitoDomainUrl>/oauth2/revoke --data-urlencode token=<refresh_token> --data-urlencode client_id=<ApiTestClientId>`.
+
+Until the secret and variables exist (always true on the first merge, because `ApiTestClient` is created by that deploy) the job shows a "Live API test not configured" warning and passes. If the secret exists but Cognito rejects it, the job fails. Do not turn on refresh-token rotation for `ApiTestClient`: each refresh would invalidate the stored token.
+
+If the dev stack is ever recreated, its `ApiUrl` and `ApiTestClientId` change: update the repository variables, or the job calls a stale target. The job also passes with a warning whenever any of the four values is missing, so after the first merge check that the warning is gone.
+
+Optional: set `LIVE_EXPIRED_ACCESS_TOKEN` (a stored access token older than 1 h) to enable the expired-token case; it is skipped otherwise.
 
 ## Deploying
 
@@ -91,6 +116,8 @@ Prerequisites (one-time, per account):
 cd apps/backend
 npx cdk synth -c environment=dev -c alertEmail=you@example.com
 npx cdk deploy SubletNU-Data-dev SubletNU-Auth-dev -c environment=dev -c alertEmail=...
+# Then the API. Order matters: Auth first (the pool gains the Pre Token Generation trigger), then Api, then Monitoring (it reads Api's outputs).
+npx cdk deploy SubletNU-Api-dev SubletNU-Monitoring-dev -c environment=dev -c alertEmail=...
 ```
 
 After the first DB deploy, the Postgres roles and schema go in through Lambdas (RDS is unreachable from a laptop or CI). Order matters:
@@ -134,10 +161,15 @@ After the first DB deploy, the Postgres roles and schema go in through Lambdas (
 | `accountRecovery: NONE` | user pool | No passwords exist to recover |
 | `deletionProtection` (prod) | user pool | The pool holds every `users.cognito_sub` mapping; deleting it orphans every account |
 | Trigger invocation scoped | CDK-generated `AWS::Lambda::Permission` | `cognito-idp.amazonaws.com` with `SourceArn` = this pool only |
-| Token lifetimes | app client | access 1 h, ID 1 h, refresh 5 days |
+| Token lifetimes | app client | access 1 h, ID 1 h, refresh 5 days (the dev-only `ApiTestClient`: 30 days) |
 | Region pinned to `us-east-2` | `bin/backend.ts` | Regional secrets and the CDK bootstrap live there; `cdk.context.json` caches the AZ lookup (commit it) |
 | No local junk in Lambda zips | `auth-stack.ts` `PACKAGING_JUNK` | `__pycache__`, `*.pyc`, `.DS_Store` from local runs never ship |
+| API: JWT authorizer on the whole API, then `requireAccessToken` in every handler | `lib/api-stack.ts`, `functions/http/require-access-token.ts` | Gateway verifies signature/issuer/expiry/client and requires the `openid` scope (ID tokens have none) before any Lambda runs; the handler repeats the `token_use` check and validates `sub` and email. `test/handler-conventions.test.ts` fails a handler that skips it |
+| API: the caller is the token, never a request field | `functions/http/resolve-session.ts` | `GET /users/me` reads by the `users.id` resolved from the token's `sub` (CLAUDE.md rule 4) |
+| API responses never cached, never carry driver text | `functions/http/http-error.ts` | `cache-control: no-store` on every response; bodies are a short code only |
 | CA bundle committed | `.gitignore` exception | `*.pem` would otherwise drop it from git; CI deploys from a clean checkout and `verify-full` would fail every DB connection |
+
+**Erasing a user.** The API recreates a `users` row for any valid token whose `sub` has none: that is how it heals a failed PostConfirmation. So a hard-deleted row comes back on the user's next request while their Cognito account still exists (access tokens last up to 1 h, refresh tokens 5 days). To erase someone: (1) disable the Cognito user and revoke its refresh tokens (`AdminUserGlobalSignOut`); (2) **wait out the access-token lifetime, 1 hour** (`accessTokenValidity` in `auth-stack.ts`), because the API's JWT authorizer verifies tokens locally and never sees a revocation, so a token issued before step 1 still works; (3) then delete the row, and delete the Cognito user. Deleting sooner leaves an up-to-1-hour window in which any API call recreates the row with the person's email and name. Only the erasure-tombstone backlog item removes that window. Soft-delete (`deleted_at`) needs none of this: the API answers 403 and never revives it.
 
 Known, accepted: `npm audit --omit=dev` still lists `aws-cdk-lib`'s bundled `minimatch`/`brace-expansion` (DoS in glob parsing). They run only at synth time on a developer/CI machine, never in a deployed Lambda or page, and there's no upstream fix yet.
 

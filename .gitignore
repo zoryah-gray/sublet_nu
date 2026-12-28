@@ -26,6 +26,7 @@ apps/frontend/out
 
 # production
 apps/frontend/build
+apps/backend/scripts
 
 # shared package build output
 packages/shared/dist/

@@ -26,9 +26,11 @@ class TooManyRows(Exception):
 def lambda_handler(event: dict, context: object) -> dict:
     """Deletes the users row for event['email'].
 
-    Input: {'email': str}. Output: {'status': 'deleted' | 'not_found' | 'has_dependents' | 'invalid_email', 'deleted': int}.
     Raises outside dev, and with a generic message on any other failure.
     has_dependents means ON DELETE RESTRICT blocked it (sublets, messages, ...).
+
+    Input: `event` ({'email': str}), `context` (object)
+    Returns: `dict`: {'status': 'deleted' | 'not_found' | 'has_dependents' | 'invalid_email', 'deleted': int}
     """
     if os.environ.get('ENVIRONMENT') != 'dev':
         raise Exception('UsersDeleteOneFn runs only in dev')

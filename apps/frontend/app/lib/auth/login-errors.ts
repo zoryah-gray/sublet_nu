@@ -12,7 +12,9 @@ export type LoginErrorCode = keyof typeof LOGIN_ERROR_MESSAGES;
 
 /**
  * Maps a Cognito error_description (trigger messages arrive as "PreSignUp failed
- * with error ...") to a code. Input: description or null. Output: LoginErrorCode.
+ * with error ...") to a code.
+ * Input: `description` (string | null)
+ * Returns: `LoginErrorCode`
  */
 export function loginErrorFromCognito(description: string | null): LoginErrorCode {
   const text = description ?? '';
@@ -22,7 +24,11 @@ export function loginErrorFromCognito(description: string | null): LoginErrorCod
   return 'failed';
 }
 
-/** Message for a ?error value. Input: raw query value. Output: message, or null if absent/unknown. */
+/**
+ * Message for a ?error value.
+ * Input: `code` (string | undefined)
+ * Returns: `string | null`: message, or null if absent/unknown
+ */
 export function loginErrorMessage(code: string | undefined): string | null {
   return code && Object.hasOwn(LOGIN_ERROR_MESSAGES, code) ? LOGIN_ERROR_MESSAGES[code as LoginErrorCode] : null;
 }

@@ -1,6 +1,4 @@
-// ============================================================================
 // ONE-TIME BOOTSTRAP. Destroy SubletNU-BootstrapMigratorRole-<env> after use.
-// ============================================================================
 // BootstrapMigratorRoleFn: logs in as the RDS master user once and creates the
 // two IAM-auth roles. Everything after this runs as migrator_role through
 // MigrationRunnerFn. Invoked once from the console's Test button; the event is ignored.
@@ -22,8 +20,9 @@ const STEPS = [
 ];
 
 /**
- * Runs every bootstrap step as master in one transaction.
- * Input: ignored. Output: { completed: step labels }. Throws on any failure (nothing is kept).
+ * Runs every bootstrap step as master in one transaction. Throws on any failure (nothing is kept).
+ * Input: none (the event is ignored)
+ * Returns: `{ completed }`: step labels
  */
 export const handler = async () => {
   const client = await masterClient();

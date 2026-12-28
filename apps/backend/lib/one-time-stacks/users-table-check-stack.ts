@@ -1,6 +1,4 @@
-// ============================================================================
 // THROWAWAY STACK. DESTROY AFTER USE.
-// ============================================================================
 // Deploy only with -c usersTableCheck=true, invoke UsersTableCheckFn (read the
 // rows in the response) or UsersTableResetFn (empties users) from the Lambda
 // console's Test button, then:
@@ -12,7 +10,6 @@
 // own role-name constant), so it never blocks a routine deploy of either.
 //
 // The response contains real PII (email, full_name); the function never logs it.
-// ============================================================================
 
 import * as cdk from 'aws-cdk-lib';
 import * as ec2 from 'aws-cdk-lib/aws-ec2';
@@ -23,9 +20,9 @@ import { execSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { Construct } from 'constructs';
-import { DB_IAM_USER, DeployEnvironment } from './auth-stack';
-import { DB_NAME } from './data-stack';
-import { functionLogGroup } from './function-log-group';
+import { DB_IAM_USER, DeployEnvironment } from '../auth-stack';
+import { DB_NAME } from '../data-stack';
+import { functionLogGroup } from '../lambda-helpers';
 
 export interface UsersTableCheckStackProps extends cdk.StackProps {
   environment: DeployEnvironment;
@@ -33,8 +30,8 @@ export interface UsersTableCheckStackProps extends cdk.StackProps {
   dbInstance: rds.DatabaseInstance;
 }
 
-const CHECKS_DIR = path.join(__dirname, '../functions/checks');
-const LAYER_DIR = path.join(__dirname, '../functions/layer');
+const CHECKS_DIR = path.join(__dirname, '../../functions/checks');
+const LAYER_DIR = path.join(__dirname, '../../functions/layer');
 const PACKAGING_JUNK = ['**/__pycache__', '**/*.pyc', '**/.DS_Store'];
 
 // Postgres role that owns users (lib/migration-stack.ts uses the same name).

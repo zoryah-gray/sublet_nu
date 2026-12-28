@@ -68,7 +68,7 @@ Detail in `migrations.md`, `sql.md`, `iac-review.md`, `cost-guardrails.md`.
 
 - [ ] Migrations: expand/contract, tested `down`, `lock_timeout`, and a check of what the runner actually does (all pending migrations run in one transaction, so locks are held until the last one commits).
 - [ ] `db/schema.sql`, seeds, fixtures and ERD match the latest migration.
-- [ ] Every new resource has an explicit log retention (through `lib/function-log-group.ts`), a removal policy, a cost line in the PR, and nothing always-on without asking.
+- [ ] Every new resource has an explicit log retention (through `functionLogGroup` in `lib/lambda-helpers.ts`), a removal policy, a cost line in the PR, and nothing always-on without asking.
 - [ ] Deploy order is written down, and each step is safe if the next one is delayed.
 
 ## 9. Tests

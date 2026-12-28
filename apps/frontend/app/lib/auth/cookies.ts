@@ -31,7 +31,9 @@ export function cookieNames() {
 }
 
 /**
- * Options for every auth cookie. Input: max-age in seconds. Output: cookie options.
+ * Options for every auth cookie.
+ * Input: `maxAge` (number): seconds, defaults to the session length
+ * Returns: cookie options
  *
  * SameSite=Lax, not Strict: Strict cookies aren't sent on the redirect chain from
  * Cognito, so the first /browse load would look signed out. Token cookies live for the
@@ -41,7 +43,11 @@ export function cookieOptions(maxAge: number = SESSION_MAX_AGE_SECONDS) {
   return { httpOnly: true, secure: isProduction(), sameSite: 'lax' as const, path: '/', maxAge };
 }
 
-/** Writes the session token cookies. Input: response cookie jar, tokens. */
+/**
+ * Writes the session token cookies.
+ * Input: `jar` (ResponseCookies), `tokens` (SessionTokens)
+ * Returns: `void`
+ */
 export function setSessionCookies(jar: ResponseCookies, tokens: SessionTokens): void {
   const names = cookieNames();
   jar.set(names.access, tokens.accessToken, cookieOptions());
@@ -50,7 +56,9 @@ export function setSessionCookies(jar: ResponseCookies, tokens: SessionTokens): 
 }
 
 /**
- * Checks every token against the cookie size budget. Input: tokens. Output: true if all fit.
+ * Checks every token against the cookie size budget.
+ * Input: `tokens` (SessionTokens)
+ * Returns: `boolean`: true if all fit
  * Logs name and length (never the value) for any token over the warn size.
  */
 export function tokensFitInCookies(tokens: SessionTokens): boolean {

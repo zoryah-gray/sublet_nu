@@ -1,0 +1,13 @@
+// Values read by both CDK code and Lambda code. No imports: a Lambda bundle must never pull in aws-cdk-lib.
+
+/** CloudWatch metric filters match these; functions/auth/post_confirmation.py prints them and test/runtime-constants.test.ts pins them. */
+export const PROVISIONING_DB_ERROR_LOG = 'Provisioning DB error';
+export const EMAIL_CONFLICT_LOG = 'constraint=users_email_key';
+
+/**
+ * Each execution environment holds one DB connection (db/pool.ts, max: 1), so this is the most connections UsersFn can hold.
+ * Budget: DB_CONNECTIONS_ALARM (60) in lib/monitoring-stack.ts. Running total across VPC Lambdas: UsersFn 10. Add new ones here.
+ */
+export const USERS_FN_RESERVED_CONCURRENCY = 10;
+
+export const CONNECT_TIMEOUT_MS = 4000;

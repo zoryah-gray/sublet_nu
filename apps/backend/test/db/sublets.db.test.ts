@@ -1,16 +1,9 @@
-// Tests against a real Postgres instead of mocks. Expects every migration in
-// db/migrations/ to have been applied to DATABASE_URL already (CI runs
-// `npm run migrate:up` before `npm test`). Each test runs inside a transaction
-// that is rolled back, so nothing it inserts survives — safe against a local
-// dev database too.
-//
-// Authorization at this layer = what public_sublets exposes: no exact location
-// columns, no non-public rows. Session-scoped authorization (owner / confirmed
-// renter) belongs to the repository layer, which doesn't exist yet. No
-// state-machine column is touched here, so there's no illegal transition to test.
+// Real Postgres, all migrations already applied to DATABASE_URL (CI runs `npm run migrate:up` first).
+// Each test rolls back its transaction, so a local dev database is safe.
+// Authorization at this layer is what public_sublets exposes: no exact location columns, no non-public rows.
 
 import { Client } from 'pg';
-import { approximateCoords, formatApproximateStreet } from '@sublet-nu/shared';
+import { approximateCoords, formatApproximateStreet } from '@sublet-nu/shared/utils';
 import { errorOf, insertUser, randomName, testDatabaseUrl, useRolledBackTransaction } from './test-database';
 
 const databaseUrl = testDatabaseUrl();

@@ -1,37 +1,9 @@
-// Re-export all domain types from the single source of truth.
-// Import types from '@/app/lib/definitions' directly in new code;
-// these re-exports exist for backward compatibility.
-export type {
-  Quarter,
-  SortOrder,
-  SubletStatus,
-  SubletDisplayStatus,
-  MatchStatus,
-  NotificationKind,
-  Sublet,
-  MatchRequest,
-  UserProfile,
-  Notification,
-  Thread,
-  MessageMedia,
-  Message,
-  ListingFormData,
-} from '@/app/lib/definitions';
-
-import type {
-  SortOrder,
-  Sublet,
-  MatchRequest,
-  UserProfile,
-  Notification,
-  Thread,
-  Message,
-} from '@/app/lib/definitions';
+import type { SortOrder, Sublet, MatchRequest, UserProfile, Notification, Thread, Message } from '@sublet-nu/shared/types';
 import { formatApproximateStreet } from '@/app/lib/util-address';
-import { matchesTermSelection, termBadges, type Term } from '@sublet-nu/shared';
+import { matchesTermSelection, termBadges } from '@sublet-nu/shared/terms';
+import type { Term } from '@sublet-nu/shared/types';
 import { ACADEMIC_TERMS } from '@/app/lib/academic-terms';
 
-// The currently logged-in user (replace with real auth session later)
 export const CURRENT_USER_ID = 'user-jon';
 
 // Dates were shifted forward one year on 10/27/26 so listings fall in
@@ -420,14 +392,9 @@ export const MOCK_SUBLETS: Sublet[] = MOCK_SUBLET_ROWS.map((sublet) => ({
   terms: termBadges(sublet.startDate, sublet.endDate, ACADEMIC_TERMS),
 }));
 
-// Derive featuredImage from the first gallery image for every sublet that has one.
 MOCK_SUBLETS.forEach((s) => {
   if (s.images?.length && !s.featuredImage) s.featuredImage = s.images[0];
 });
-
-export { ITEMS_PER_PAGE } from '@/app/lib/definitions';
-
-// ─── User Profiles ────────────────────────────────────────────────────────────
 
 export const MOCK_USER_PROFILES: UserProfile[] = [
   { id: 'user-jon',    name: 'Jon Doe',      email: 'jonodono@gmail.com',              bio: "NU '27, Kellogg MBA student. Subletting my place while on exchange.",                   isPublic: true,  joinedAt: '2024-09-01', avatarInitials: 'JD' },
@@ -437,10 +404,7 @@ export const MOCK_USER_PROFILES: UserProfile[] = [
   { id: 'user-maya',   name: 'Maya Patel',   email: 'maya.patel@u.northwestern.edu',   bio: "SESP '27. Have three listings available across Evanston neighborhoods.",                isPublic: true,  joinedAt: '2024-06-05', avatarInitials: 'MP' },
 ];
 
-// ─── Match Requests ───────────────────────────────────────────────────────────
-
 export const MOCK_MATCH_REQUESTS: MatchRequest[] = [
-  // Requests TO Jon's listings (shown in his dashboard / listings)
   {
     id: 'mr1',
     subletId: '1',
@@ -498,7 +462,6 @@ export const MOCK_MATCH_REQUESTS: MatchRequest[] = [
     status: 'declined',
     createdAt: '2026-05-28T14:30:00',
   },
-  // Requests FROM Jon to other listings (shown on those sublet detail pages / browse)
   {
     id: 'mr5',
     subletId: '2',
@@ -545,14 +508,10 @@ export const MOCK_MATCH_REQUESTS: MatchRequest[] = [
   },
 ];
 
-// ─── Favorites ────────────────────────────────────────────────────────────────
-
 export const MOCK_FAVORITE_IDS = ['5', '7', '2'];
 export const MOCK_FAVORITE_SUBLETS = MOCK_SUBLETS.filter((s) =>
   MOCK_FAVORITE_IDS.includes(s.id)
 );
-
-// ─── Notifications ────────────────────────────────────────────────────────────
 
 export const MOCK_NOTIFICATIONS: Notification[] = [
   {
@@ -580,8 +539,6 @@ export const MOCK_NOTIFICATIONS: Notification[] = [
     read: true,
   },
 ];
-
-// ─── Messages ─────────────────────────────────────────────────────────────────
 
 export const MOCK_THREADS: Thread[] = [
   { id: 't1', name: 'Kelly Tween',    email: 'kelly.tween@u.northwestern.edu',  initials: 'KT', preview: 'Hey, I wanted to talk about the subletting details…',         timestamp: '10 min ago',  unread: 2, userId: 'user-kelly'   },

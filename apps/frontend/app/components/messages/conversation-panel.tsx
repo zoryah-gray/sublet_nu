@@ -17,7 +17,7 @@ import {
   ExclamationTriangleIcon,
   HomeIcon,
 } from '@heroicons/react/24/outline';
-import type { Thread, Message, MessageMedia, MatchRequest, Sublet } from '@/app/lib/definitions';
+import type { Thread, Message, MessageMedia, MatchRequest, Sublet } from '@sublet-nu/shared/types';
 import { MATCH_STATUS_STYLES, MATCH_STATUS_LABELS } from '@/app/lib/definitions';
 import { CURRENT_USER_ID } from '@/app/lib/mock-data';
 import {
@@ -26,10 +26,7 @@ import {
 } from '@/app/lib/utils';
 import ConfirmSubletButton from '@/app/components/match/confirm-sublet-button';
 
-
 const MAX_FILES_PER_MESSAGE = 5;
-
-// ─── Lazy media item ──────────────────────────────────────────────────────────
 
 function LazyMediaItem({ item }: { item: MessageMedia }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -72,8 +69,6 @@ function LazyMediaItem({ item }: { item: MessageMedia }) {
   );
 }
 
-// ─── Message bubble ───────────────────────────────────────────────────────────
-
 function Bubble({ msg }: { msg: Message }) {
   const hasMedia = !!msg.media?.length;
   const hasText  = msg.body.trim().length > 0;
@@ -104,8 +99,6 @@ function Bubble({ msg }: { msg: Message }) {
   );
 }
 
-// ─── Staged media preview ─────────────────────────────────────────────────────
-
 function StagedPreview({ items, onRemove }: { items: MessageMedia[]; onRemove: (i: number) => void }) {
   if (!items.length) return null;
   return (
@@ -133,8 +126,6 @@ function StagedPreview({ items, onRemove }: { items: MessageMedia[]; onRemove: (
     </div>
   );
 }
-
-// ─── Conversation panel ───────────────────────────────────────────────────────
 
 export interface ConversationPanelProps {
   thread: Thread | null;
@@ -169,7 +160,6 @@ export default function ConversationPanel({
     });
   }, []);
 
-  // Revoke all staged URLs on unmount
   useEffect(() => {
     return () => { staged.forEach((m) => URL.revokeObjectURL(m.url)); };
     // eslint-disable-next-line react-hooks/exhaustive-deps

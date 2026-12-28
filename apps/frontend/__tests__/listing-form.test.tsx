@@ -21,10 +21,8 @@ async function fillStep2(user: ReturnType<typeof userEvent.setup>) {
   await user.clear(priceInput);
   await user.type(priceInput, '1200');
 
-  // Select utilities
   await user.click(screen.getByRole('checkbox', { name: /utilities included/i }))
 
-  // Set dates
   const dateInputs = document.querySelectorAll('input[type="date"]');
   await user.type(dateInputs[0] as HTMLElement, '2026-09-15');
   await user.type(dateInputs[1] as HTMLElement, '2027-01-15');
@@ -103,7 +101,6 @@ describe('ListingForm', () => {
     await fillStep1(user);
     await user.click(screen.getByRole('button', { name: /continue/i }));
 
-    // No price entered
     await user.click(screen.getByRole('button', { name: /continue/i }));
 
     expect(screen.getByText('Price must be greater than 0')).toBeInTheDocument();
@@ -118,7 +115,6 @@ describe('ListingForm', () => {
     await fillStep2(user);
     await user.click(screen.getByRole('button', { name: /continue/i }));
 
-    // On step 3 — review
     expect(screen.getByRole('heading', { level: 2, name: 'Review your listing' })).toBeInTheDocument();
     expect(screen.getByText('1234 Hinman Ave, Evanston, IL 60202')).toBeInTheDocument();
     expect(screen.getByText('My Test Listing')).toBeInTheDocument();

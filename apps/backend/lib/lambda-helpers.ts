@@ -1,19 +1,20 @@
+import * as cdk from 'aws-cdk-lib';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
+import * as logs from 'aws-cdk-lib/aws-logs';
 import { Construct } from 'constructs';
 import { execSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 
-// Local test runs and Finder leave these in functions/; they must not ship to Lambda.
+// Local test runs and Finder leave these in functions/; they must not ship.
 export const PACKAGING_JUNK = ['**/__pycache__', '**/*.pyc', '**/.DS_Store'];
 
 const LAYER_DIR = path.join(__dirname, '../functions/layer');
 
 /**
- * A fresh copy of the utils layer (functions/layer/python). Each stack gets its
- * own: importing another stack's layer ARN would block that stack from ever
- * publishing a new layer version while the import exists.
- * Input: stack scope, description. Output: the layer.
+ * A fresh copy of the utils layer (functions/layer/python). Each stack gets its own: importing another stack's layer ARN would block that stack from ever publishing a new version.
+ * Input: `scope` (Construct), `description` (string)
+ * Returns: `lambda.LayerVersion`
  */
 export function utilsLayerCopy(scope: Construct, description: string): lambda.LayerVersion {
   return new lambda.LayerVersion(scope, 'UtilsLayer', {
@@ -25,10 +26,9 @@ export function utilsLayerCopy(scope: Construct, description: string): lambda.La
 }
 
 /**
- * Lambda code for one Python handler plus its directory's requirements.txt
- * (psycopg2-binary isn't in the utils layer). Bundles locally with pip when
- * possible, else in the Lambda Python 3.12 image.
- * Input: absolute function directory, handler file name. Output: asset code.
+ * Lambda code for one Python handler plus its directory's requirements.txt (psycopg2-binary isn't in the utils layer). Bundles with local pip when possible, else in the Lambda Python 3.12 image.
+ * Input: `functionDir` (string, absolute), `handlerFile` (string)
+ * Returns: `lambda.Code`
  */
 export function pythonFunctionCode(functionDir: string, handlerFile: string): lambda.Code {
   return lambda.Code.fromAsset(functionDir, {
@@ -54,4 +54,17 @@ export function pythonFunctionCode(functionDir: string, handlerFile: string): la
       },
     },
   });
+}
+
+/**
+ * A Lambda's log group. Retention is always explicit because CloudWatch's default is never-expire (.claude/docs/cost-guardrails.md); deleted with its stack.
+ * Input: `scope` (Construct), `id` (string), `retention` (logs.RetentionDays, default one week)
+ * Returns: `logs.LogGroup`
+ */
+export function functionLogGroup(
+  scope: Construct,
+  id: string,
+  retention: logs.RetentionDays = logs.RetentionDays.ONE_WEEK,
+): logs.LogGroup {
+  return new logs.LogGroup(scope, id, { retention, removalPolicy: cdk.RemovalPolicy.DESTROY });
 }

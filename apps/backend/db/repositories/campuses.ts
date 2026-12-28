@@ -1,22 +1,15 @@
-// Campus rules for writes. isWithinOwnerCampus is what createSublet (HANDOFF 2)
-// calls before inserting: the bounds depend on the owner's campus, which a CHECK
-// constraint can't look up, and POST /sublets is the only path that creates a sublet.
-//
-// Raw lat/lng are validated before any SQL: geography silently wraps out-of-range
-// values (95°N becomes 85°N), so nothing after the conversion can see them.
+// Campus rules for writes. isWithinOwnerCampus runs before a sublet insert: the bounds depend on the owner's campus,
+// which a CHECK constraint can't look up. Raw lat/lng are validated before any SQL because geography silently wraps
+// out-of-range values (95°N becomes 85°N), so nothing after the conversion can see them.
 
 import type { Queryable } from './sublets';
 
 export type CoordinateInputField = 'latitude' | 'longitude';
 
-/**
- * Invalid coordinate input, raised before any SQL is sent. The message names
- * the rule but never repeats the value, so it is safe to show to the user.
- */
+/** Invalid coordinate input, raised before any SQL is sent. The message names the rule but never repeats the value, so it is safe to show the user. */
 export class CoordinateInputError extends RangeError {
   readonly field: CoordinateInputField;
 
-  /** Records which coordinate broke which rule. */
   constructor(field: CoordinateInputField, rule: string) {
     super(`${field} ${rule}`);
     this.name = 'CoordinateInputError';
@@ -24,7 +17,11 @@ export class CoordinateInputError extends RangeError {
   }
 }
 
-/** Throws CoordinateInputError unless value is a finite number within ±limit. */
+/**
+ * Throws CoordinateInputError unless the value is a finite number within ±limit.
+ * Input: `field` (CoordinateInputField), `value` (unknown), `limit` (number)
+ * Returns: `number`: the validated value
+ */
 function requireCoordinate(field: CoordinateInputField, value: unknown, limit: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) {
     throw new CoordinateInputError(field, 'must be a finite number');
@@ -36,10 +33,9 @@ function requireCoordinate(field: CoordinateInputField, value: unknown, limit: n
 }
 
 /**
- * Whether a point lies inside any bounding box of the owner's campus.
- * Input: db, owner users.id, latitude, longitude.
- * Output: true inside; false outside, or when the owner is missing, deleted or their campus has no bounds.
- * Throws CoordinateInputError for a non-finite or out-of-range coordinate.
+ * Whether a point lies inside any bounding box of the owner's campus. Throws CoordinateInputError for a non-finite or out-of-range coordinate.
+ * Input: `db` (Queryable), `ownerId` (string, users.id), `latitude` (number), `longitude` (number)
+ * Returns: `Promise<boolean>`: false when outside, or when the owner is missing, deleted or their campus has no bounds
  */
 export async function isWithinOwnerCampus(
   db: Queryable,

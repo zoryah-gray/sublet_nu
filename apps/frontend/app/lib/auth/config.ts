@@ -12,7 +12,10 @@ export interface AuthConfig {
   appUrl: string;
 }
 
-/** Reads the auth env vars. Output: AuthConfig. Throws naming the first missing variable. */
+/**
+ * Reads the auth env vars.
+ * Returns: `AuthConfig` Throws naming the first missing variable
+ */
 export function getAuthConfig(): AuthConfig {
   const read = (name: string): string => {
     const value = process.env[name];
@@ -28,7 +31,11 @@ export function getAuthConfig(): AuthConfig {
   };
 }
 
-/** Token issuer for the user pool. Input: config. Output: the `iss` every Cognito token must carry. */
+/**
+ * Token issuer for the user pool.
+ * Input: `config` (AuthConfig)
+ * Returns: `string`: the `iss` every Cognito token must carry
+ */
 export function issuerFor(config: AuthConfig): string {
   return `https://cognito-idp.${config.region}.amazonaws.com/${config.userPoolId}`;
 }

@@ -9,9 +9,10 @@ import type { PkceSession } from './pkce';
 const configurations = new Map<string, client.Configuration>();
 
 /**
- * Cached openid-client configuration for the pool and app client. Input: config. Output: Configuration.
- * Static metadata, so no discovery fetch. Non-repudiation checks are required: without
- * them openid-client skips the ID-token signature on token-endpoint responses.
+ * Cached openid-client configuration from static metadata (no discovery fetch).
+ * Non-repudiation checks are required: without them openid-client skips the ID-token signature.
+ * Input: `config` (AuthConfig)
+ * Returns: `client.Configuration`
  */
 export function cognitoClient(config: AuthConfig): client.Configuration {
   const key = `${issuerFor(config)}|${config.clientId}|${config.cognitoDomain}`;
@@ -39,14 +40,18 @@ export function cognitoClient(config: AuthConfig): client.Configuration {
   return configuration;
 }
 
-/** Fresh one-time login values. Output: state, PKCE verifier and nonce. */
+/**
+ * Fresh one-time login values.
+ * Returns: `PkceSession`: state, PKCE verifier and nonce
+ */
 export function createLoginValues(): PkceSession {
   return { state: client.randomState(), verifier: client.randomPKCECodeVerifier(), nonce: client.randomNonce() };
 }
 
 /**
  * Hosted-UI authorize URL that skips Cognito's chooser and goes straight to Google.
- * Input: config, login values. Output: URL to redirect the browser to.
+ * Input: `config` (AuthConfig), `login` (PkceSession)
+ * Returns: `URL`: where to redirect the browser
  */
 export async function buildAuthorizeUrl(
   config: AuthConfig,
@@ -63,7 +68,11 @@ export async function buildAuthorizeUrl(
   });
 }
 
-/** Maps a token-endpoint response to session tokens. Throws if Cognito omitted the ID token. */
+/**
+ * Maps a token-endpoint response to session tokens.
+ * Input: `response` (client.TokenEndpointResponse)
+ * Returns: `SessionTokens`. Throws if Cognito omitted the ID token
+ */
 function toSessionTokens(response: client.TokenEndpointResponse): SessionTokens {
   if (!response.id_token) throw new Error('Cognito returned no ID token');
   return { accessToken: response.access_token, idToken: response.id_token, refreshToken: response.refresh_token };
@@ -71,8 +80,8 @@ function toSessionTokens(response: client.TokenEndpointResponse): SessionTokens 
 
 /**
  * Validates the callback and exchanges the code for tokens.
- * Input: config, callback query params, login values from the cookie.
- * Output: tokens and the ID-token `sub`. Throws on any state, nonce, `iss` or ID-token failure.
+ * Input: `config` (AuthConfig), `params` (URLSearchParams), `login` (PkceSession): from the cookie
+ * Returns: tokens and the ID-token `sub`. Throws on any state, nonce, `iss` or ID-token failure
  */
 export async function exchangeCode(
   config: AuthConfig,
@@ -98,12 +107,20 @@ export async function exchangeCode(
   return { tokens: toSessionTokens(response), sub };
 }
 
-/** Gets new access + ID tokens with a refresh token. Input: config, refresh token. Output: tokens (no refresh token). */
+/**
+ * Gets new access + ID tokens with a refresh token.
+ * Input: `config` (AuthConfig), `refreshToken` (string)
+ * Returns: `Promise<SessionTokens>`: tokens (no refresh token)
+ */
 export async function refreshTokens(config: AuthConfig, refreshToken: string): Promise<SessionTokens> {
   return toSessionTokens(await client.refreshTokenGrant(cognitoClient(config), refreshToken));
 }
 
-/** Revokes a refresh token so a copied cookie can't mint new tokens. Best effort: never throws. */
+/**
+ * Revokes a refresh token so a copied cookie can't mint new tokens. Best effort: never throws.
+ * Input: `config` (AuthConfig), `refreshToken` (string)
+ * Returns: `Promise<void>`
+ */
 export async function revokeRefreshToken(config: AuthConfig, refreshToken: string): Promise<void> {
   try {
     await client.tokenRevocation(cognitoClient(config), refreshToken);
@@ -113,8 +130,10 @@ export async function revokeRefreshToken(config: AuthConfig, refreshToken: strin
 }
 
 /**
- * Hosted-UI logout URL; logout_uri must match the client's logoutUrls exactly.
- * Hand-built: Cognito's /logout isn't OIDC RP-initiated logout.
+ * Hosted-UI logout URL, hand-built because Cognito's /logout isn't OIDC RP-initiated logout.
+ * logout_uri must match the client's logoutUrls exactly.
+ * Input: `config` (AuthConfig)
+ * Returns: `URL`
  */
 export function buildLogoutUrl(config: AuthConfig): URL {
   const url = new URL(`${config.cognitoDomain}/logout`);

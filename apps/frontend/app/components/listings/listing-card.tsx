@@ -6,7 +6,7 @@ import { ChevronDownIcon, PencilSquareIcon, MapPinIcon, HomeIcon } from '@heroic
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { deriveSubletStatus } from '@/app/lib/utils';
-import type { Sublet, MatchRequest, SubletDisplayStatus } from '@/app/lib/definitions';
+import type { Sublet, MatchRequest, SubletDisplayStatus } from '@sublet-nu/shared/types';
 import {
   QUARTER_COLORS,
   SUBLET_STATUS_STYLES,

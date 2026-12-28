@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import React from 'react';
 import RequestInbox from '@/app/components/listings/request-inbox';
-import type { MatchRequest } from '@/app/lib/mock-data';
+import type { MatchRequest } from '@sublet-nu/shared/types';
 
 vi.mock('next/link', () => ({
   default: ({ href, children, className }: React.ComponentProps<'a'> & { href: string }) => (

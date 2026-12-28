@@ -46,7 +46,7 @@ A Nextjs web application for a short-term housing marketplace for Northwestern U
 | `apps/frontend/app/`                    | the Next.js app's root file                                                                                                                                                                                                                                                                                                |
 | `apps/frontend/app/(all_pages)`         | all route pages are in this directory                                                                                                                                                                                                                                                                                      |
 | `apps/frontend/app/components`          | all client components and UI elements are in this directory                                                                                                                                                                                                                                                                |
-| `apps/frontend/app/lib/definitions.ts`  | Holds all type defintions, interfaces, and shared data shapes. `Sublet`/`Quarter`/`SubletDisplayStatus` are canonically defined in `packages/shared` and re-exported here for existing imports                                                                                                                          |
+| `apps/frontend/app/lib/definitions.ts`  | Frontend-only definitions: Tailwind style maps, display labels, form and props shapes. Types shared with the backend live in `packages/shared/src/types.ts` (import `@sublet-nu/shared/types`) |
 | `apps/frontend/app/lib/utils.ts`        | Utility functions used by multiple components and routes                                                                                                                                                                                                                                                                   |
 | `apps/backend/`                         | AWS CDK infrastructure stack                                                                                                                                                                                                                                                                                                |
 | `packages/shared/`                      | Domain types shared between `apps/frontend` and `apps/backend` (DB-schema-relevant enums/types — see the `sql-conventions` skill)                                                                                                                                                                                              |
@@ -102,13 +102,23 @@ Use progressive disclosure, instead of including all instructions, create a brie
 - Quarters not Seasons
 - Use ' not &apos;
 - setState placement — see the `react-state-placement` skill
+- File grouping: a file holds several related exports, never one lone export (no `search.ts` with a single constant). Group by domain or behavior; only framework entry points (Next.js page or route, Lambda handler, migration, CDK stack class) stand alone. A type or literal used by both apps lives in `packages/shared` (`types.ts` type-only, `constants.ts` with no imports, functions by behavior), imported by subpath, with no barrel. One-time CDK stacks live in `apps/backend/lib/one-time-stacks/`. If unsure where something belongs, flag it instead of guessing.
 
 ## IMPORTANT! MUST DOs
 
 ### Commenting and Variable Assignment Conventions
 
-- All functions have a function comment definition
-- Comments only when code is not self explanatory
+- Every function has a function comment in this form: a description of at most 3 concise lines, then `Input:` and `Returns:` each on its own line, listing the name and type (`Input: \`name\` (Type), ...`, `Returns: \`Type\`: what it holds`). Python docstrings use the same lines.
+
+```ts
+/**
+ * Rounds the house number down to its hundred block.
+ * Input: `streetAddress` (string)
+ * Returns: `string`: the approximate street line
+ */
+```
+
+- Other comments only for non-obvious behavior (ordering, security reasons, cross-file contracts). Never restate code, narrate history, cite review IDs, leave commented-out code, or draw banner lines. Docs (`.md`), SQL, `db/migrations/` and vendored `components/ui/map.tsx` are exempt.
 - Variable assignments and defintions do not need to be aligned and should have single spaces between each other. For example,
 
 ```ts
@@ -137,7 +147,7 @@ const someVariable: {
   - While coding: security-guidance stays on; fix its warnings before moving on.
   - Before every PR: run code-review and a security-guidance diff pass; list findings in the PR.
 - Any plugin, skill, hook or MCP server that would touch AWS credentials: flag it and ask first.
-- Never deploy from a plugin. Deploys are manual and follow cost-guardrails.md.
+- Never deploy from a plugin. Deploys run from CI on merge to `main` (`.github/workflows/ci-backend.yml`) and follow cost-guardrails.md; merging a branch deploys its stacks.
 - After any code change, update the affected .claude/docs file or skill in the same branch.
 - EXPLAIN_BACK.md still comes before tests; reviewers do not replace it.
 

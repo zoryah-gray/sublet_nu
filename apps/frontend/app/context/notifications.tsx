@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useState, useMemo } from 'react';
 import { MOCK_NOTIFICATIONS } from '@/app/lib/mock-data';
-import type { Notification } from '@/app/lib/definitions';
+import type { Notification } from '@sublet-nu/shared/types';
 
 type NotificationsContextValue = {
   notifications: Notification[];

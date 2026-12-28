@@ -1,6 +1,4 @@
-// ============================================================================
 // ONE-TIME. Destroy SubletNU-RoleSettings-<env> after use.
-// ============================================================================
 // RoleSettingsFn: logs in as the RDS master user, sets app_user's session
 // timeouts (distributed-systems audit §4.2) and creates reconcile_reader, the
 // read-only login for UsersSubsListFn. A migration can't do either: ALTER ROLE
@@ -31,10 +29,9 @@ const STEPS = [
 ];
 
 /**
- * Runs every step as master in one transaction, then reads the settings back.
- * Input: ignored. Output: { completed: step labels, settings: app_user's role settings,
- * reconcileReaderIam: whether reconcile_reader can log in with IAM }.
- * Throws on any failure (nothing is kept).
+ * Runs every step as master in one transaction, then reads the settings back. Throws on any failure (nothing is kept).
+ * Input: none (the event is ignored)
+ * Returns: `{ completed, settings, reconcileReaderIam }`: step labels, app_user's role settings, whether reconcile_reader can log in with IAM
  */
 export const handler = async () => {
   const client = await masterClient();

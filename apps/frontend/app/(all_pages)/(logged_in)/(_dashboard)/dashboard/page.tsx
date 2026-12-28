@@ -12,7 +12,6 @@ import ReceivedRequestsTable from '@/app/components/dashboard/received-requests-
 import SentRequestsTable, { type SentRequestRow } from '@/app/components/dashboard/sent-requests-table';
 import FavoritesScrollCard from '@/app/components/dashboard/favorites-scroll-card';
 
-// ─── Server-only section cards ────────────────────────────────────────────────
 
 function SectionCard({ title, children, rightButton }: { title: string; children: React.ReactNode, rightButton?: React.ReactNode }) {
   return (
@@ -59,7 +58,7 @@ function ProfileCard() {
               </div>
             }
           </div>
-          <p className="text-sm text-gray-500">{user?.email ?? 'Update Email in Settings'}</p>
+          <p className="text-sm text-gray-500">{user?.email}</p>
           <div className="md:hidden flex items-center gap-1.5 text-xs text-gray-400 shrink-0">
             <CalendarDaysIcon className="size-3.5" />
             <span>Joined {user?.joinedAt ? new Date(user.joinedAt).toLocaleDateString('en-US', { month: '2-digit', year: 'numeric' }) : '09/2024'}</span>
@@ -68,7 +67,7 @@ function ProfileCard() {
 
           {/* Single Column Version */}
           {/* <p className="text-base font-bold text-gray-900">{user?.name ?? 'Update Name in Settings'}</p>
-          <p className="text-sm text-gray-500">{user?.email ?? 'Update Email in Settings'}</p>
+          <p className="text-sm text-gray-500">{user?.email}</p>
           {user?.isPublic && (
             <div className="flex items-center gap-3 mt-2 flex-wrap">
               <span className="flex items-center gap-1 text-xs text-green-700 bg-green-50 px-2 py-0.5 rounded-full font-medium">
@@ -202,7 +201,6 @@ function MyListingsCard() {
   );
 }
 
-// ─── Page ─────────────────────────────────────────────────────────────────────
 
 export default function DashboardPage() {
   const received = MOCK_MATCH_REQUESTS.filter((r) => r.ownerId === CURRENT_USER_ID);

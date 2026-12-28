@@ -56,7 +56,7 @@ apps/
 │   │   ├── context/
 │   │   │   └── notifications.tsx         # Global notification bell state
 │   │   └── lib/
-│   │       ├── definitions.ts            # Types/interfaces/constants; re-exports Sublet/Quarter/SubletDisplayStatus from packages/shared
+│   │       ├── definitions.ts            # Frontend-only style maps, labels and form shapes
 │   │       ├── mock-data.ts              # Mock data (DB replaces later)
 │   │       └── utils.ts                  # formatDateToLocal, relativeTime
 │   └── __tests__/                        # Vitest test suites
@@ -72,9 +72,9 @@ packages/
 
 **Server components by default.** Pages are server-rendered; only interactive islands use `'use client'`. Client state never leaks into server-rendered shells.
 
-**Single import source, shared canonical types.** `Sublet`, `Quarter`, and `SubletDisplayStatus` are canonically defined in `packages/shared` (consumed by `apps/backend` too — see `.claude/docs/sql.md`) and re-exported through `apps/frontend/app/lib/definitions.ts`, so every existing import from `'@/app/lib/definitions'` keeps working unchanged. Everything else (`MatchRequest`, `ListingFormData`, etc.) still lives directly in `definitions.ts`. `mock-data.ts` re-exports the lot for backward compatibility. When the real DB is wired up, only `mock-data.ts` needs to change — no type updates required across the rest of the app.
+**Shared canonical types.** Types that cross the backend/frontend boundary (`Sublet`, `PublicSublet`, `MatchRequest`, `User`, ...) live in `packages/shared/src/types.ts` and repeated constants in `constants.ts`; both apps import them by subpath (`@sublet-nu/shared/types`, `@sublet-nu/shared/constants`) — see `.claude/docs/sql.md`. `app/lib/definitions.ts` keeps only frontend-only shapes (style maps, labels, form props). When the real DB is wired up, only `mock-data.ts` needs to change.
 
-**Mock data → PostgreSQL.** All data currently comes from `apps/frontend/app/lib/mock-data.ts`. The interfaces in `definitions.ts`/`packages/shared` are designed to map 1-to-1 with the future DB schema. `CURRENT_USER_ID = 'user-jon'` simulates an auth session.
+**Mock data → PostgreSQL.** All data currently comes from `apps/frontend/app/lib/mock-data.ts`. The types in `packages/shared` are designed to map 1-to-1 with the future DB schema. `CURRENT_USER_ID = 'user-jon'` simulates an auth session.
 
 **Price histogram computed server-side.** `browse/page.tsx` computes the histogram before rendering, so the client bundle never loads raw listing data. When the DB is connected, will swap the computation for a single aggregation query.
 

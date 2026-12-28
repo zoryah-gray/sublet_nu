@@ -14,7 +14,7 @@ const MIGRATION_HEADER = /^### MIGRATION (.+) \(UP\) ###$/;
 
 /**
  * Builds a pg client that logs in as DB_USER with an IAM auth token (no password).
- * Output: unconnected pg.Client.
+ * Returns: `pg.Client`: unconnected
  */
 async function iamClient() {
   const { DB_HOST, DB_PORT, DB_USER, DB_NAME, AWS_REGION } = process.env;
@@ -32,9 +32,9 @@ async function iamClient() {
 }
 
 /**
- * Runs `node-pg-migrate up` for every pending migration in one transaction,
- * tracked in pgmigrations.
- * Input: ignored. Output: { applied: migration names }. Throws on any failure.
+ * Runs `node-pg-migrate up` for every pending migration in one transaction, tracked in pgmigrations. Throws on any failure.
+ * Input: none (the event is ignored)
+ * Returns: `{ applied }`: migration names
  */
 export const handler = async () => {
   let current = null;

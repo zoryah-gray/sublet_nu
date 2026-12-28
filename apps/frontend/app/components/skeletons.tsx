@@ -35,7 +35,6 @@ export function SubletGridSkeleton() {
   );
 }
 
-// ─── Dashboard Skeletons ──────────────────────────────────────────────────────
 
 function SkeletonBlock({ className }: { className?: string }) {
   return <div className={`rounded-md bg-gray-100 ${className ?? ''}`} />;
@@ -309,7 +308,6 @@ export function DashboardPageSkeleton() {
   );
 }
 
-// ─── Messages Skeletons ───────────────────────────────────────────────────────
 
 export function ThreadListSkeleton() {
   return (

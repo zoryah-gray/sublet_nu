@@ -24,7 +24,6 @@ Per ADR: repository pattern. `UserRepository`, `ListingRepository`,
 - `snake_case` for tables and columns, plural table names.
 - Timestamps: `created_at`, `updated_at`, `timestamptz`, always UTC.
 - Enums as Postgres enum types or CHECK constraints, matching the TypeScript
-  union types in `packages/shared` (re-exported through
-  `apps/frontend/app/lib/definitions.ts` for frontend imports) — one source
-  of truth per concept.
+  union types in `packages/shared/src/types.ts` (imported as
+  `@sublet-nu/shared/types`) — one source of truth per concept.
 - **Quarters not Seasons** (existing convention) applies to the schema too.

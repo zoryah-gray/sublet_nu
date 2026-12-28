@@ -1,7 +1,7 @@
 'use client';
 
 import { cn } from '@/lib/utils';
-import type { Thread, MatchRequest } from '@/app/lib/definitions';
+import type { Thread, MatchRequest } from '@sublet-nu/shared/types';
 import { MATCH_STATUS_STYLES, MATCH_STATUS_LABELS } from '@/app/lib/definitions';
 
 /** Single row in the thread list. Shows match status chip when the thread is match-linked. */

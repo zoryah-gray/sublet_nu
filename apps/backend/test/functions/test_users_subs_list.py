@@ -16,11 +16,18 @@ class FakeCursor:
         self.executed: list[str] = []
 
     def __enter__(self):
-        """Opens the `with` block. Output: this cursor."""
+        """Opens the `with` block.
+
+        Returns: this cursor
+        """
         return self
 
     def __exit__(self, *exc) -> bool:
-        """Closes the `with` block. Output: False, so errors propagate."""
+        """Closes the `with` block.
+
+        Input: `*exc` (untyped)
+        Returns: `bool`: False, so errors propagate
+        """
         return False
 
     def execute(self, sql: str) -> None:
@@ -30,7 +37,7 @@ class FakeCursor:
         self.executed.append(sql)
 
     def fetchall(self) -> list[tuple]:
-        """Output: one row per sub."""
+        """Returns: one row per sub."""
         return [(sub,) for sub in SUBS]
 
 
@@ -43,7 +50,7 @@ class FakeConnection:
         self.closed = False
 
     def cursor(self) -> FakeCursor:
-        """Output: the shared fake cursor."""
+        """Returns: the shared fake cursor."""
         return self.cur
 
     def close(self) -> None:

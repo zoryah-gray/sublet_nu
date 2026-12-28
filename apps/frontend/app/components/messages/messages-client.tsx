@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { cn } from '@/lib/utils';
 import { MagnifyingGlassIcon } from '@heroicons/react/24/outline';
-import type { Thread, Message, MessageMedia, MatchRequest, Sublet } from '@/app/lib/definitions';
+import type { Thread, Message, MessageMedia, MatchRequest, Sublet } from '@sublet-nu/shared/types';
 import { MOCK_MATCH_REQUESTS, MOCK_SUBLETS } from '@/app/lib/mock-data';
 import ThreadRow from './thread-row';
 import ConversationPanel from './conversation-panel';
@@ -23,14 +23,12 @@ export default function MessagesClient({ initialThreads, initialMessages }: Mess
   const [search, setSearch]           = useState('');
   const [localConfirmedIds, setLocalConfirmedIds] = useState<Set<string>>(new Set());
 
-  // threadId → MatchRequest
   const threadMatchMap = useMemo(() => {
     const map: Record<string, MatchRequest> = {};
     MOCK_MATCH_REQUESTS.forEach((r) => { if (r.threadId) map[r.threadId] = r; });
     return map;
   }, []);
 
-  // subletId → Sublet
   const subletMap = useMemo(() => {
     const map: Record<string, Sublet> = {};
     MOCK_SUBLETS.forEach((s) => { map[s.id] = s; });
@@ -48,7 +46,6 @@ export default function MessagesClient({ initialThreads, initialMessages }: Mess
     [allMessages, activeId]
   );
 
-  // Override status to 'confirmed' for locally confirmed matches
   const activeMatchRaw = activeId ? threadMatchMap[activeId] : undefined;
   const activeMatch    = activeMatchRaw && localConfirmedIds.has(activeMatchRaw.id)
     ? { ...activeMatchRaw, status: 'confirmed' as const }

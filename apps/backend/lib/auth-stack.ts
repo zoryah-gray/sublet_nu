@@ -12,7 +12,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Construct } from 'constructs';
 import { DB_NAME } from './data-stack';
-import { functionLogGroup } from './function-log-group';
+import { functionLogGroup, PACKAGING_JUNK } from './lambda-helpers';
 
 export type DeployEnvironment = 'dev' | 'prod';
 
@@ -23,11 +23,9 @@ export interface AuthStackProps extends cdk.StackProps {
 }
 
 // Postgres role the provisioning Lambda logs in as. Created once by the bootstrap
-// stack (lib/bootstrap-migrator-role-stack.ts); its users grant comes from a migration.
+// stack (lib/one-time-stacks/bootstrap-migrator-role-stack.ts); its users grant comes from a migration.
 export const DB_IAM_USER = 'app_user';
 
-// Local test runs and Finder leave these in functions/; they must not ship to Lambda.
-const PACKAGING_JUNK = ['**/__pycache__', '**/*.pyc', '**/.DS_Store'];
 
 // Cognito only accepts plain http for localhost. Both point at the frontend's
 // callback Route Handler, which exchanges the code for tokens and then redirects to /browse.
@@ -37,17 +35,51 @@ const APP_ORIGINS: Record<DeployEnvironment, string> = {
 };
 
 /**
- * Cognito user pool with Google as the only identity provider (Authorization
- * Code + PKCE), plus its two triggers: PreSignUp (domain gate) and
- * PostConfirmation (creates the users row in RDS).
+ * The settings every app client shares: public client (no secret, so the caller must use PKCE), Google only, code grant.
+ * Input: `environment` (DeployEnvironment), `userPoolClientName` (string), `refreshTokenValidity` (cdk.Duration)
+ * Returns: `cognito.UserPoolClientOptions`: options for userPool.addClient
  */
+function appClientOptions(environment: DeployEnvironment, userPoolClientName: string, refreshTokenValidity: cdk.Duration): cognito.UserPoolClientOptions {
+  return {
+    userPoolClientName,
+    generateSecret: false,
+    supportedIdentityProviders: [cognito.UserPoolClientIdentityProvider.GOOGLE],
+    // A non-empty authFlows with every flow off leaves only ALLOW_REFRESH_TOKEN_AUTH.
+    // The default would also enable SRP and custom auth, which this pool never uses.
+    authFlows: { userSrp: false },
+    enableTokenRevocation: true,
+    preventUserExistenceErrors: true,
+    // Empty, not omitted: an omitted list lets a signed-in user write every attribute, email
+    // included. Google sign-in still rewrites email (the pool stays mutable); users can't.
+    writeAttributes: new cognito.ClientAttributes(),
+    // Explicit so the integration test can assert token exp - iat against it.
+    accessTokenValidity: cdk.Duration.hours(1),
+    idTokenValidity: cdk.Duration.hours(1),
+    refreshTokenValidity,
+    oAuth: {
+      flows: {
+        authorizationCodeGrant: true,
+      },
+      // The API requires the openid scope on every route (REQUIRED_ACCESS_SCOPE in api-stack.ts).
+      scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
+      callbackUrls: [`${APP_ORIGINS[environment]}/api/auth/callback/cognito`],
+      logoutUrls: [`${APP_ORIGINS[environment]}/`],
+    },
+  };
+}
+
+/** Cognito user pool with Google as the only identity provider (Authorization Code + PKCE) and its triggers: PreSignUp (domain gate), PostConfirmation (creates the users row), PreTokenGeneration (email/name claims). */
 export class AuthStack extends cdk.Stack {
   readonly utilsLayer: lambda.ILayerVersion;
   // Read by MonitoringStack for alarms and log metric filters.
   readonly provisionUserFn: lambda.Function;
   readonly provisionUserLogGroup: logs.LogGroup;
+  readonly preTokenGenerationFn: lambda.Function;
   readonly userPool: cognito.UserPool;
   readonly userPoolClient: cognito.UserPoolClient;
+  readonly apiTestClient?: cognito.UserPoolClient;
+  // Every app client whose tokens the API accepts. A client added later must be added here or the API answers 401.
+  readonly audienceClientIds: string[];
 
   constructor(scope: Construct, id: string, props: AuthStackProps) {
     super(scope, id, props);
@@ -70,10 +102,15 @@ export class AuthStack extends cdk.Stack {
       exclude: ['*', '!pre_sign_up.py'],
     });
 
+    // Standard library only, like AuthDomainFn: the zip holds just this one file.
+    const preTokenGenerationCode = lambda.Code.fromAsset(authDir, {
+      exclude: ['*', '!pre_token_generation.py'],
+    });
+
     // Bundled with requirements.txt (psycopg2-binary). Local pip with --platform
     // fetches Lambda's x86_64 manylinux wheels without Docker; Docker is the fallback.
     const provisionUserCode = lambda.Code.fromAsset(authDir, {
-      exclude: ['pre_sign_up.py', ...PACKAGING_JUNK],
+      exclude: ['pre_sign_up.py', 'pre_token_generation.py', ...PACKAGING_JUNK],
       bundling: {
         image: lambda.Runtime.PYTHON_3_12.bundlingImage,
         platform: 'linux/amd64',
@@ -108,6 +145,17 @@ export class AuthStack extends cdk.Stack {
       logGroup: functionLogGroup(this, 'AuthDomainFnLogs'),
     });
 
+    // Outside the VPC and off the database: it only copies attributes into the access token.
+    // Runs on every sign-in and token refresh; Cognito abandons it after 5 s.
+    const preTokenGenerationFn = this.preTokenGenerationFn = new lambda.Function(this, 'PreTokenGenerationFn', {
+      runtime: lambda.Runtime.PYTHON_3_12,
+      architecture: lambda.Architecture.X86_64,
+      handler: 'pre_token_generation.lambda_handler',
+      code: preTokenGenerationCode,
+      timeout: cdk.Duration.seconds(3),
+      logGroup: functionLogGroup(this, 'PreTokenGenerationFnLogs'),
+    });
+
     // In the VPC because RDS is only reachable there. Outbound is limited to
     // the DB rule below; nothing else is needed (the IAM token is signed locally).
     this.provisionUserLogGroup = functionLogGroup(this, 'ProvisionUserFnLogs');
@@ -126,12 +174,11 @@ export class AuthStack extends cdk.Stack {
       // Cognito abandons a trigger after 5 s regardless of the Lambda timeout.
       timeout: cdk.Duration.seconds(5),
       environment: {
-        DB_HOST: dbInstance.dbInstanceEndpointAddress, // switch back to proxy.endpoint when proxy is configured
+        DB_HOST: dbInstance.dbInstanceEndpointAddress,
         DB_PORT: dbInstance.dbInstanceEndpointPort,
         DB_USER: DB_IAM_USER,
         DB_NAME: DB_NAME,
-        // Cognito's 5 s covers init (~0.4 s cold), token signing and the insert; 4 s is the most
-        // the connection can have. A 3 s cold connect timed out on 11/29/26.
+        // Cognito's 5 s covers init (~0.4 s cold), token signing and the insert, so the connection gets at most 4 s; 3 s timed out on a cold connect.
         DB_CONNECT_TIMEOUT: '4',
       },
       logGroup: this.provisionUserLogGroup,
@@ -143,8 +190,6 @@ export class AuthStack extends cdk.Stack {
     // stack; allowFrom puts it in DataStack and creates a cross-stack cycle.
     provisionUserFn.connections.allowTo(dbInstance, ec2.Port.tcp(5432), 'ProvisionUserFn to Postgres');
 
-    // Lambda -> RDS direction: lets the execution role mint IAM auth tokens for
-    // exactly one DB user on exactly this instance (db- resource ID, not a proxy's prx-).
     provisionUserFn.addToRolePolicy(new iam.PolicyStatement({
       actions: ['rds-db:connect'],
       resources: [`arn:aws:rds-db:${this.region}:${this.account}:dbuser:${dbInstance.instanceResourceId}/${DB_IAM_USER}`],
@@ -163,11 +208,18 @@ export class AuthStack extends cdk.Stack {
         preSignUp: authDomainFn,
         postConfirmation: provisionUserFn,
       },
+      // Access-token customization (event V2_0) needs Essentials or Plus. Essentials is the
+      // cheapest plan that has it: free up to 10,000 MAU. Explicit so a CDK default change can't move it.
+      featurePlan: cognito.FeaturePlan.ESSENTIALS,
       // No passwords exist (Google only), so there's nothing to recover.
       accountRecovery: cognito.AccountRecovery.NONE,
       // The pool maps every users.cognito_sub; deleting it orphans every account.
       deletionProtection: environment === 'prod',
     });
+
+    // Adds email and name to the ACCESS token (the API's session resolution needs them).
+    // V2_0 is the event version that can customize access tokens.
+    userPool.addTrigger(cognito.UserPoolOperation.PRE_TOKEN_GENERATION_CONFIG, preTokenGenerationFn, cognito.LambdaVersion.V2_0);
 
     const userPoolDomain = userPool.addDomain('HostedDomain', {
       cognitoDomain: {
@@ -198,32 +250,20 @@ export class AuthStack extends cdk.Stack {
       },
     });
 
-    // Public client (no secret): the frontend must use PKCE.
-    const client = this.userPoolClient = userPool.addClient('WebClient', {
-      userPoolClientName: `subletnu-client-${environment}`,
-      generateSecret: false,
-      supportedIdentityProviders: [cognito.UserPoolClientIdentityProvider.GOOGLE],
-      // A non-empty authFlows with every flow off leaves only ALLOW_REFRESH_TOKEN_AUTH.
-      // The default would also enable SRP and custom auth, which this pool never uses.
-      authFlows: { userSrp: false },
-      enableTokenRevocation: true,
-      preventUserExistenceErrors: true,
-      // Explicit so the integration test can assert token exp - iat against it.
-      accessTokenValidity: cdk.Duration.hours(1),
-      idTokenValidity: cdk.Duration.hours(1),
-      // Students re-login after 5 days; the frontend session cookies use the same max-age.
-      refreshTokenValidity: cdk.Duration.days(5),
-      oAuth: {
-        flows: {
-          authorizationCodeGrant: true,
-        },
-        scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL, cognito.OAuthScope.PROFILE],
-        callbackUrls: [`${APP_ORIGINS[environment]}/api/auth/callback/cognito`],
-        logoutUrls: [`${APP_ORIGINS[environment]}/`],
-      },
-    });
+    // Students re-login after 5 days; the frontend session cookies use the same max-age.
+    const client = this.userPoolClient = userPool.addClient('WebClient', appClientOptions(environment, `subletnu-client-${environment}`, cdk.Duration.days(5)));
     // The client can't list GOOGLE until the provider exists.
     client.node.addDependency(googleProvider);
+
+    // dev only: the CI live API test refreshes this client's token. Its 30-day refresh token is a long-lived credential
+    // for a real account, so it never exists in prod.
+    if (environment === 'dev') {
+      this.apiTestClient = userPool.addClient('ApiTestClient', appClientOptions(environment, `subletnu-api-test-${environment}`, cdk.Duration.days(30)));
+      this.apiTestClient.node.addDependency(googleProvider);
+      new cdk.CfnOutput(this, 'ApiTestClientId', { value: this.apiTestClient.userPoolClientId });
+    }
+
+    this.audienceClientIds = [client.userPoolClientId, ...(this.apiTestClient ? [this.apiTestClient.userPoolClientId] : [])];
 
     new cdk.CfnOutput(this, 'CognitoDomainUrl', { value: userPoolDomain.baseUrl() });
     new cdk.CfnOutput(this, 'UserPoolId', { value: userPool.userPoolId });

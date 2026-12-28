@@ -16,7 +16,10 @@ GENERIC_FAILURE = 'UsersSubsListFn failed; see its CloudWatch logs'
 def lambda_handler(event: dict, context: object) -> dict:
     """Lists active users' Cognito subs.
 
-    Input: ignored. Output: {'subs': [str, ...]}, sorted. Raises a generic message on any database error.
+    Raises a generic message on any database error.
+
+    Input: `event` (dict): ignored, `context` (object)
+    Returns: `dict`: {'subs': [str, ...]}, sorted
     """
     try:
         conn = get_db_connection()
