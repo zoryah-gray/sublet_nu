@@ -234,7 +234,7 @@ jobs:
           LIVE_REFRESH_TOKEN: ${{ secrets.LIVE_API_REFRESH_TOKEN }}
         run: |
           if [ -z "$LIVE_REFRESH_TOKEN" ] || [ -z "$LIVE_API_URL" ] || [ -z "$LIVE_COGNITO_DOMAIN" ] || [ -z "$LIVE_CLIENT_ID" ]; then
-            echo "::warning title=Live API test not configured::Set the LIVE_API_REFRESH_TOKEN secret and the LIVE_API_URL, LIVE_COGNITO_DOMAIN and LIVE_CLIENT_ID variables (runbook: docs/onboarding/backend.md). Expected on the first merge, before ApiTestClient exists."
+            echo "::warning title=Live API test not configured::Set the LIVE_API_REFRESH_TOKEN secret and the LIVE_API_URL, LIVE_COGNITO_DOMAIN and LIVE_CLIENT_ID variables (runbook: apps/backend/README.md). Expected on the first merge, before ApiTestClient exists."
             exit 0
           fi
           SUBLETNU_LIVE_API=1 python -m pytest -q --tb=line -p no:cacheprovider test/integration/test_api_live.py

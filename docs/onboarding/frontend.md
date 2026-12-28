@@ -1,77 +1,114 @@
-# Frontend onboarding
+# Frontend reference
 
-`apps/frontend/`: Next.js 16.4 (App Router), React 19, TypeScript, Tailwind v4, shadcn/ui, Vitest. Hosted on Vercel Hobby (ADR 4). Next 16 differs from older versions; read `node_modules/next/dist/docs/` before using an API (e.g. `middleware.ts` is now `proxy.ts`: `01-app/01-getting-started/16-proxy.md`).
+This page lists the routes, components, session code and tests in `apps/frontend/`. It holds no setup steps (see [Getting started](../../README.md#getting-started)) and few reasons (see [design decisions](design-decisions.md#frontend)). It is for engineers who know TypeScript and are new to this project.
 
-## Local setup
-
-`.env.local` lives at the repo root (`sublet_nu/.env.local`), not inside `apps/frontend/`. Next.js only loads `.env.local` from its own project root (the directory containing `next.config.ts`) and does not search parent directories. Since `apps/frontend/` is that project root, the root-level `.env.local` is invisible to `next dev` unless something bridges the two locations.
-
-This repo bridges them with a symlink, not a copy, so there is exactly one file and nothing to drift out of sync. After cloning, run from the repo root:
-
-```bash
-ln -s ../../.env.local apps/frontend/.env.local
-```
-
-Verify it took with `ls -la apps/frontend/.env.local`: it should show as a symlink (`l` at the start of the permissions) pointing at `../../.env.local`, not a regular file. `next dev` only reads `.env.local` at startup, so restart the dev server after creating the link if it was already running.
+The frontend uses Next.js 16.4.6 (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui and Vitest, hosted on Vercel ([ADR 4](../adr/adr_4_revisiting_architecture.md)). Next.js 16 differs from older versions. Read `node_modules/next/dist/docs/` before you use an API; for example, `middleware.ts` is now `proxy.ts`.
 
 ## What exists today
 
-- Every v1 page, built on **mock data** (`app/lib/mock-data.ts`). No page reads the backend yet.
-- **Real Cognito sessions** guard every route except `/`, `/login`, `/robots.txt` and the `/api/auth/*` handlers (see Auth below). Ownership logic still uses the mock `CURRENT_USER_ID = 'user-jon'` until the repository layer exists (Day 6).
-- **Crawlers:** `app/robots.ts` serves `Disallow: /` for every user agent (advisory; the login wall is the real control).
-- **S3 images (planned)** load from the bucket's own domain and never pass through `proxy.ts`. Protect them with a private bucket + presigned URLs issued after `requireSession()`; if routed through `next/image`, restrict `images.remotePatterns` to the bucket and don't optimize presigned URLs (see auth-walkthrough §3.1).
-- Shared domain types come from `packages/shared` by subpath (`@sublet-nu/shared/types`).
+The state of the app is:
 
-## Structure
+- Every version 1 page uses **mock data** ([mock-data.ts](../../apps/frontend/app/lib/mock-data.ts)). No page calls the backend yet.
+- Sessions are **real Cognito sessions**. Ownership logic still uses the mock `CURRENT_USER_ID = 'user-jon'` until the data routes exist.
+- `app/robots.ts` tells every crawler `Disallow: /`. This is advisory; the sign-in wall is the real control.
+- S3 (Amazon Simple Storage Service) images are planned. They must use a private bucket and presigned URLs issued after `requireSession()`. With `next/image`, limit `images.remotePatterns` to the bucket and do not optimize presigned URLs.
+
+## Routes
+
+Pages are under `app/(all_pages)/`:
+
+| URL | Folder | Session |
+|---|---|---|
+| `/` | `app/page.tsx` | Public |
+| `/login` | `(all_pages)/login/` | Public |
+| `/signup` | Redirects to `/login` in `next.config.ts` | Public |
+| `/browse` | `(logged_in)/browse/` | Required |
+| `/sublet/[id]` | `(logged_in)/sublet/[id]/` | Required |
+| `/profile/[userId]` | `(logged_in)/profile/[userId]/` | Required |
+| `/dashboard`, `/favorites`, `/messages`, `/requests`, `/settings` | `(logged_in)/(_dashboard)/` | Required |
+| `/listings`, `/listings/new`, `/listings/[id]/edit` | `(logged_in)/(_dashboard)/listings/` | Required |
+
+The route handlers are under `app/api/auth/`: `login`, `callback/cognito` and `logout`.
+
+## Components and libraries
+
+The main folders are:
 
 | Path | Holds |
 |---|---|
-| `app/(all_pages)/` | All routes. `login/` and `(logged_in)/` (browse, sublet, profile, plus the `(_dashboard)` group). `/signup` redirects to `/login` (`next.config.ts`) |
-| `app/api/auth/` | `login`, `callback/cognito`, `logout` Route Handlers |
-| `app/lib/auth/` | Session building blocks: `config`, `tokens`, `cookies`, `cognito`, `pkce`, `session`, `login-errors` |
-| `app/lib/dal.ts` | `verifySession` / `requireSession` / `getSessionUser` (server-only) |
-| `app/actions/` | Server Actions (each calls `requireSession()` first) |
-| `proxy.ts` | Session gate before every matched request |
-| `app/components/` | Client components and UI pieces, grouped by feature |
-| `app/lib/` | `definitions.ts` (frontend-only style maps and form shapes), `utils.ts`, `mock-data.ts`, address privacy helpers (`util-address.ts`) |
+| `app/components/` | Client components and UI pieces: `dashboard`, `listings`, `login_signup`, `map`, `match`, `messages`, `modals`, `requests`, `sublet`, `ui`, plus single files such as `navbar.tsx` |
+| `components/ui/` | shadcn/ui and map components |
+| `app/context/notifications.tsx` | Notification bell state |
+| `app/actions/` | Server Actions |
+| `app/lib/definitions.ts` | Frontend-only style maps, labels and form shapes |
+| `app/lib/utils.ts`, `app/lib/academic-terms.ts` | Shared utilities |
+| `app/lib/util-address.ts` | Address privacy helpers |
+| `packages/shared` | Types and constants, imported by subpath such as `@sublet-nu/shared/types` |
 
-Rules: server components by default, small `'use client'` islands, and never pass another student's exact address to a client component (`toPublicSublet`). Details are in `.claude/plans/PLAN.md` §2.
+Rules: server components by default, small `'use client'` islands, and never pass another student's exact address to a client component (use `toPublicSublet`).
 
-## Auth
+## Session code
 
-Line-by-line walkthrough of every auth file, in request order (valid / expired / invalid JWT, logout), with a security map: [auth-walkthrough.md](auth-walkthrough.md).
+The session files are:
+
+| Path | Holds |
+|---|---|
+| [proxy.ts](../../apps/frontend/proxy.ts) | Session gate before every matched request |
+| `app/lib/auth/session.ts` | The gate's logic: proceed, refresh or redirect |
+| `app/lib/auth/tokens.ts` | Token verification |
+| `app/lib/auth/cookies.ts` | Cookie names, options and size limits |
+| `app/lib/auth/cognito.ts`, `pkce.ts`, `config.ts`, `login-errors.ts` | Cognito calls, PKCE, settings, error codes |
+| `app/lib/dal.ts` | `verifySession`, `requireSession`, `getSessionUser` (server only) |
+
+PKCE is Proof Key for Code Exchange. The sign-in sequence from the browser's side is:
 
 ```mermaid
 sequenceDiagram
   participant B as Browser
   participant P as proxy.ts
   participant L as /api/auth/login
-  participant C as Cognito + Google
+  participant C as Cognito and Google
   participant CB as /api/auth/callback/cognito
   B->>P: GET /browse (no cookie)
   P-->>B: 307 /login
   B->>L: Continue with Google
-  L-->>B: 307 Cognito /oauth2/authorize (PKCE challenge, state, nonce) + pkce cookie
-  B->>C: sign in (PreSignUp / PostConfirmation run on first login)
-  C-->>B: 302 callback ?code&state
+  L-->>B: 307 Cognito authorize (PKCE challenge, state, nonce) + pkce cookie
+  B->>C: sign in
+  C-->>B: 302 callback with code and state
   B->>CB: GET callback
-  CB->>C: POST /oauth2/token (code + verifier, no-store)
-  CB-->>B: 307 /browse + access/id/refresh cookies
+  CB->>C: POST /oauth2/token (code and verifier)
+  CB-->>B: 307 /browse + access, id and refresh cookies
   B->>P: GET /browse (cookies)
-  P-->>B: proceed (or silent refresh if the access token expired)
+  P-->>B: proceed, or refresh silently if the access token expired
 ```
 
-- **Cookies:** `subletnu-access`, `-id`, `-refresh` (and a 10-minute `-pkce`). All `HttpOnly`, `SameSite=Lax`, `Path=/`, `Max-Age` 5 days; `Secure` + `__Host-` prefix in production.
-- **proxy.ts** (`app/lib/auth/session.ts` holds the logic): valid → proceed; expired → one refresh at `/oauth2/token`; bad signature or malformed → clear and redirect, never refresh.
-- **Token verification** (`app/lib/auth/tokens.ts`): RS256 only. `iss` pinned to this user pool. Access tokens: `client_id` + `token_use: 'access'` pinned (Cognito access tokens have no `aud`; `client_id` is their audience). ID tokens: `aud` = this app client, `token_use: 'id'`, nonce at login. `exp`/`iat`/`sub` required. An expired token only counts as refreshable if it was for this client.
-- **JWKS caching:** jose's `createRemoteJWKSet` keeps Cognito's public keys in memory per server instance (10 min, 3 s fetch timeout). It refetches early only for an unknown `kid` (key rotation), at most once per 30 s, so forged tokens can't trigger a fetch storm. This is a third cache, separate from Next's route-segment and `fetch()` caches; verification itself is local crypto (~sub-millisecond).
-- **Matcher:** an explicit allowlist (`_next/static/`, `_next/image`, `favicon.ico`, `stock_images/`, the callback). Never "anything ending in .png": dynamic routes would skip auth for `/profile/<id>.png`. New public assets go in `public/stock_images/` or get added to the matcher.
-- **Never cached:** every auth Route Handler response and every proxy redirect/refresh sends `Cache-Control: no-store`.
-- **Security headers** (`next.config.ts`): `X-Frame-Options: DENY` + CSP `frame-ancestors 'none'; base-uri 'self'; object-src 'none'`, `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, HSTS. No script CSP yet (Leaflet needs a nonce-based policy).
-- **Next.js 16.4.6 pinned.** 16.0–16.4.0 have Proxy-bypass advisories (dynamic route parameter injection, segment-prefetch routes) that would defeat `proxy.ts`; ≤16.4.4 also has a `use cache` data-leak advisory. Keep `next` and `eslint-config-next` pinned together.
-- **Proxy is not the only gate.** Server Actions are reachable by direct POSTs the matcher may never see. Every Server Action calls `requireSession()` itself (`apps/backend/docs/conventions.md`).
-- **Errors** reach `/login?error=<code>` from a fixed list (`login-errors.ts`); query text is never rendered.
-- **Env:** `COGNITO_DOMAIN`, `COGNITO_CLIENT_ID`, `COGNITO_USER_POOL_ID`, `COGNITO_REGION`, `APP_URL` (`.env.example`; values from the `SubletNU-Auth-<env>` outputs). Missing values make protected routes fail closed (500). Getting "`COGNITO_DOMAIN` is not set" with the values in the root `.env.local`? See [Local setup](#local-setup).
-- **Tests:** `__tests__/auth/` (Vitest, node env): proxy branches, callback cookies/redirect/CSRF/PKCE/nonce, logout, Server Action. `e2e/auth.spec.ts` (Playwright) for the route guards. Playwright 1.64 has no Chromium build for macOS 13.
-- Display: `getSessionUser()` verifies the ID-token cookie (signature, `iss`, `aud`, same `sub` as the access token) and feeds the dashboard sidebar; initials via `avatarInitials` in `packages/shared`.
-- **Tests:** also `__tests__/auth/audit-regressions.test.ts`: matcher coverage, other-pool / other-client / wrong-`token_use` / no-`exp` / HS256 tokens, no-store.
+The behavior is:
+
+- **Cookies:** `subletnu-access`, `-id`, `-refresh` and a 10-minute `-pkce`. All are `HttpOnly`, `SameSite=Lax` and `Path=/`, with a 5-day maximum age (`-pkce`: 10 minutes). Production adds `Secure` and the `__Host-` prefix.
+- **Protected paths:** `PROTECTED_SEGMENTS` in `proxy.ts` lists them, including all of `/api` except the auth handlers. Unknown paths pass through to the 404 page. A new signed-in route must be added to the list.
+- **Gate:** a valid token proceeds; an expired one gets one refresh; a bad signature or malformed token clears the cookies and redirects without a refresh.
+- **Token checks:** RS256 only. The issuer is pinned to this user pool. Access tokens must match `client_id` and `token_use: 'access'`. ID tokens must match `aud`, `token_use: 'id'`, and the nonce at sign-in. `exp`, `iat` and `sub` are required. An expired token is refreshable only if it was issued to this client.
+- **Signing keys:** `jose` caches Cognito's public keys in memory for 10 minutes with a 3 s fetch timeout. It refetches early only for an unknown key id, at most once every 30 s.
+- **Matcher:** it skips only `_next/static/`, `_next/image`, `favicon.ico`, `stock_images/` and the callback. New public files go in `public/stock_images/` or are added to the matcher.
+- **Caching:** every auth route handler response and every proxy redirect or refresh sends `Cache-Control: no-store`.
+- **Security headers** (`next.config.ts`): `X-Frame-Options: DENY`, a content security policy (CSP) with `frame-ancestors 'none'; base-uri 'self'; object-src 'none'`, `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` and HTTP Strict Transport Security. There is no script CSP yet.
+- **Server Actions:** each one calls `requireSession()` itself.
+- **Errors:** they reach `/login?error=<code>` from a fixed list. Query text is never rendered.
+- **Display:** `getSessionUser()` verifies the ID token (signature, issuer, audience, same `sub` as the access token) and feeds the dashboard sidebar. Initials come from `avatarInitials` in `packages/shared`.
+
+## Settings
+
+The app reads `COGNITO_DOMAIN`, `COGNITO_CLIENT_ID`, `COGNITO_USER_POOL_ID`, `COGNITO_REGION` and `APP_URL`. A missing value makes protected routes fail closed with a 500. Setup is in [Getting started](../../README.md#getting-started).
+
+## Tests
+
+The frontend tests are:
+
+| Path | Covers |
+|---|---|
+| `__tests__/auth/auth-tokens.test.ts` | Proxy branches, protected list, matcher, token pinning, data access functions, the Server Action, cookie size, no-store |
+| `__tests__/auth/login-logout.test.ts` | Login, callback (redirect, state, PKCE, nonce) and logout |
+| `__tests__/*.test.ts(x)` | Components, pages and utilities |
+| `e2e/auth.spec.ts` | Route guards in a browser (Playwright) |
+
+Playwright 1.64 has no Chromium build for macOS 13.

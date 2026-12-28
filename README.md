@@ -1,10 +1,17 @@
 # SubletNU
 
-A short-term housing marketplace for Northwestern University students — find, list, and book sublets from fellow Wildcats.
+A short-term housing marketplace for Northwestern University students: find, list, and book sublets from fellow Wildcats.
+
+This page covers how to set up and run the repository on your machine, and how deploys happen. It does not describe how the code works; start at [docs/README.md](docs/README.md) for that. It is for engineers working on the project.
 
 ## Tech Stack
 
+The project uses these tools.
+
 ### Frontend
+
+The frontend uses:
+
 | Layer | Choice |
 |---|---|
 | Framework | [Next.js 16](https://nextjs.org) (App Router) |
@@ -18,102 +25,87 @@ A short-term housing marketplace for Northwestern University students — find, 
 | Testing | [Vitest](https://vitest.dev) · [Testing Library](https://testing-library.com) |
 
 ### Backend
+
+The backend uses:
+
 | Layer | Choice |
 |---|---|
 | Infrastructure | [AWS CDK](https://aws.amazon.com/cdk/) (TypeScript) |
-| Database | PostgreSQL (planned) |
-| Auth | NextAuth (planned) |
-
----
+| Database | PostgreSQL 17 on Amazon RDS |
+| Auth | Amazon Cognito with Google sign-in |
+| API | Amazon API Gateway HTTP API and AWS Lambda |
 
 ## Project Structure
 
-npm-workspaces monorepo — see `docs/adr/adr_5_project_structure_backend_frontend.md`:
+The repository is an npm-workspaces monorepo ([ADR 5](docs/adr/adr_5_project_structure_backend_frontend.md)):
 
-```
+```text
 apps/
-├── frontend/
-│   ├── app/
-│   │   ├── (all_pages)/
-│   │   │   └── (logged_in)/
-│   │   │       ├── (_dashboard)/         # Dashboard route group (shared sidebar layout)
-│   │   │       │   ├── dashboard/        # Overview: profile, listings, requests, favorites
-│   │   │       │   ├── listings/         # Listings management (create, edit, archive, delete)
-│   │   │       │   │   ├── new/          # New listing form (3-step)
-│   │   │       │   │   └── [id]/edit/    # Edit existing listing
-│   │   │       │   ├── favorites/        # Saved listings
-│   │   │       │   └── messages/         # Messaging threads
-│   │   │       ├── browse/               # Listing search & filter
-│   │   │       └── sublet/[id]/          # Individual listing detail page
-│   │   ├── components/
-│   │   │   ├── listings/                 # Listing management components
-│   │   │   ├── sublet/                   # Sublet card, gallery, match request modal
-│   │   │   ├── dashboard/                # Dashboard-specific cards
-│   │   │   ├── navbar.tsx                # Top navigation bar with notifications
-│   │   │   ├── dashboard-sidebar.tsx     # Dashboard section navigation
-│   │   │   ├── confirm-dialog.tsx        # Generic confirmation dialog (with error handling)
-│   │   │   └── notification-banner.tsx   # Reusable success/error/warning/info banner
-│   │   ├── context/
-│   │   │   └── notifications.tsx         # Global notification bell state
-│   │   └── lib/
-│   │       ├── definitions.ts            # Frontend-only style maps, labels and form shapes
-│   │       ├── mock-data.ts              # Mock data (DB replaces later)
-│   │       └── utils.ts                  # formatDateToLocal, relativeTime
-│   └── __tests__/                        # Vitest test suites
-└── backend/                               # AWS CDK infrastructure stack
-
+  frontend/   Next.js app
+  backend/    AWS CDK app, Lambdas, database
 packages/
-└── shared/                                # Domain types shared between apps/frontend and apps/backend
+  shared/     types and helpers used by both apps
+docs/         onboarding and decision records
 ```
-
----
-
-## Key Architecture Decisions
-
-**Server components by default.** Pages are server-rendered; only interactive islands use `'use client'`. Client state never leaks into server-rendered shells.
-
-**Shared canonical types.** Types that cross the backend/frontend boundary (`Sublet`, `PublicSublet`, `MatchRequest`, `User`, ...) live in `packages/shared/src/types.ts` and repeated constants in `constants.ts`; both apps import them by subpath (`@sublet-nu/shared/types`, `@sublet-nu/shared/constants`) — see `.claude/docs/sql.md`. `app/lib/definitions.ts` keeps only frontend-only shapes (style maps, labels, form props). When the real DB is wired up, only `mock-data.ts` needs to change.
-
-**Mock data → PostgreSQL.** All data currently comes from `apps/frontend/app/lib/mock-data.ts`. The types in `packages/shared` are designed to map 1-to-1 with the future DB schema. `CURRENT_USER_ID = 'user-jon'` simulates an auth session.
-
-**Price histogram computed server-side.** `browse/page.tsx` computes the histogram before rendering, so the client bundle never loads raw listing data. When the DB is connected, will swap the computation for a single aggregation query.
-
----
 
 ## Getting Started
 
-### Local (no Docker)
+Run these steps from the repository root.
+
+### Install
+
+Install the whole workspace:
 
 ```bash
-npm install                              # from the repo root — installs the whole workspace
+npm install
+```
+
+### Settings for sign-in
+
+Every signed-in page needs Cognito settings.
+
+1. Copy `.env.example` to `.env.local` at the repository root.
+2. Fill in `COGNITO_DOMAIN`, `COGNITO_CLIENT_ID` and `COGNITO_USER_POOL_ID` from the `CognitoDomainUrl`, `UserPoolClientId` and `UserPoolId` outputs of `SubletNU-Auth-dev`. Keep `COGNITO_REGION=us-east-2` and `APP_URL=http://localhost:3000`.
+3. Link the file into the frontend: `ln -s ../../.env.local apps/frontend/.env.local`.
+4. Check the link with `ls -la apps/frontend/.env.local`. It must be a symlink to `../../.env.local`.
+
+Restart the dev server after you change these values. `vercel env pull` overwrites `.env.local`, so add the values again after it. Without them, protected pages return a 500.
+
+The `dev` environment accepts Gmail accounts only.
+
+### Run without Docker
+
+Start the dev server, then open [http://localhost:3000](http://localhost:3000):
+
+```bash
 npm run dev --workspace=apps/frontend
 ```
 
-### Docker — development (hot reload)
+### Run with Docker
+
+The development container reloads on change. It also starts Postgres, so set the `POSTGRES_` values in `.env.local` first:
 
 ```bash
-docker compose up dev
+docker compose --env-file .env.local up dev
 ```
 
-Source files are mounted from your machine so edits reload instantly. Dependencies are installed automatically inside the container on first run.
-
-### Docker — production build
+The production container runs `next build` and starts the server. It does not read `.env.local`, so sign-in does not work in it:
 
 ```bash
 docker compose up prod
 ```
 
-Runs a full `next build` using the multi-stage `Dockerfile` and starts the optimised server.
+For the database alone, see [Local database](apps/backend/README.md#local-database).
 
-Open [http://localhost:3000](http://localhost:3000) for either mode.
+The mock listings belong partly to the mock user Jon Doe (`user-jon`), who owns sublets 1, 3, 6 and 13.
 
-**Mock logged-in user:** Jon Doe (`user-jon`) — owns sublets 1, 3, 6, and 13.
+## Deploy
 
----
+Merging to `main` deploys the backend `dev` stacks from GitHub Actions. There is no production deployment yet. Full steps are in [Deploy](apps/backend/README.md#deploy).
 
 ## Scripts
 
-Run from the repo root with `--workspace=apps/frontend`, or `cd apps/frontend` first:
+Run the frontend scripts from the root:
 
 ```bash
 npm run dev --workspace=apps/frontend         # Start development server
@@ -124,9 +116,11 @@ npm run typecheck --workspace=apps/frontend   # Type check
 npm run test --workspace=apps/frontend        # Run test suite
 ```
 
----
+Backend commands are in the [backend README](apps/backend/README.md).
 
 ## Current Features
+
+The app has these features, on mock data except sign-in:
 
 - **Browse** — search, filter by price/quarter/dates/place type, paginated results with interactive map (marker clusters, popup previews, click-to-scroll card sync)
 - **Sublet detail** — image gallery, availability, details, match request modal
@@ -135,17 +129,21 @@ npm run test --workspace=apps/frontend        # Run test suite
 - **Messages** — threaded conversation view
 - **Favorites** — saved listings with scroll carousel
 - **Notifications** — bell with unread count, dismiss individual or clear all
+- **Sign-in**: Google through Amazon Cognito
 
 ## Planned
 
-- PostgreSQL integration (replacing mock data)
-- Real authentication (NextAuth / Clerk)
+These are not built yet:
+
+- Real data from PostgreSQL in place of mock data
 - File uploads for listing images and videos
 - Matches page (accepted requests pending confirmation)
 - Public profile pages
-- Settings page
+- Saving settings
 - Real-time notifications
 
 ## Claude Code tooling (note to self)
+
+This note records where two review skills came from.
 
 The AWS skills `aws-security` and `aws-well-architected-review` were **copied** from `aws/agent-toolkit-for-aws` @ `e70c297d` into `.claude/skills/`. They are **not** installed through the `aws-core` plugin; the plugin/MCP route was deliberately deferred and should be revisited. Details and refresh steps: `.claude/docs/skills-registry.md`.
