@@ -1,5 +1,6 @@
 import { DatabaseError } from 'pg';
 import { isConnectionLoss, RETRY_MIN_REMAINING_MS, withConnectionRetry } from '../../functions/http/connection-retry';
+import { CONNECT_TIMEOUT_MS } from '../../lib/runtime-constants';
 import { HttpError } from '../../functions/http/http-error';
 
 /** A DatabaseError with a given SQLSTATE, as pg would raise it. */
@@ -10,7 +11,9 @@ function pgError(code: string): DatabaseError {
 }
 
 const connectionReset = Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' });
-const plentyOfTime = (): number => 15_000;
+// UsersFn's Lambda timeout (lib/api-stack.ts; pinned by test/api-stack.test.ts).
+const LAMBDA_TIMEOUT_MS = 15_000;
+const plentyOfTime = (): number => LAMBDA_TIMEOUT_MS;
 
 describe('isConnectionLoss', () => {
   it.each(['57P01', '57P02', '57P03', '08006', '08003'])('treats SQLSTATE %s as connection loss', (code) => {
@@ -50,6 +53,18 @@ describe('withConnectionRetry', () => {
     const work = jest.fn().mockRejectedValue(pgError('57P01'));
     await expect(withConnectionRetry(work, () => RETRY_MIN_REMAINING_MS - 1)).rejects.toMatchObject({ code: 'service_unavailable' });
     expect(work).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns 503 without a second attempt after a full connect timeout, since too little time is left', async () => {
+    const work = jest.fn().mockRejectedValue(new Error('timeout exceeded when trying to connect'));
+    await expect(withConnectionRetry(work, () => LAMBDA_TIMEOUT_MS - CONNECT_TIMEOUT_MS)).rejects.toMatchObject({ code: 'service_unavailable' });
+    expect(work).toHaveBeenCalledTimes(1);
+  });
+
+  it('still retries once after a connection dropped quickly', async () => {
+    const work = jest.fn().mockRejectedValueOnce(connectionReset).mockResolvedValueOnce('ok');
+    await expect(withConnectionRetry(work, () => LAMBDA_TIMEOUT_MS - 100)).resolves.toBe('ok');
+    expect(work).toHaveBeenCalledTimes(2);
   });
 
   it('does not retry contention, authorization or bugs', async () => {
