@@ -25,7 +25,7 @@ function synth(): { backend: Template; auth: Template; monitoring: Template } {
     userPool: auth.userPool,
     userPoolClient: auth.userPoolClient,
     httpApi: api.httpApi,
-    usersLogGroup: api.usersLogGroup,
+    apiLogGroups: api.logGroups,
   });
   return { backend: Template.fromStack(backend), auth: Template.fromStack(auth), monitoring: Template.fromStack(monitoring) };
 }

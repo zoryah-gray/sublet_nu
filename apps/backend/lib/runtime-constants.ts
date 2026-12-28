@@ -6,7 +6,9 @@ export const EMAIL_CONFLICT_LOG = 'constraint=users_email_key';
 
 /**
  * Each execution environment holds one DB connection (db/pool.ts, max: 1), so this is the most connections UsersFn can hold.
- * Budget: DB_CONNECTIONS_ALARM (60) in lib/monitoring-stack.ts. Running total across VPC Lambdas: UsersFn 10. Add new ones here.
+ * Budget: DB_CONNECTIONS_ALARM (60) in lib/monitoring-stack.ts. Planned split across API route groups: sublets 15,
+ * users 10, favorites 5 (30 of 60), provisional until all routes exist. Only users is reserved today. The Python VPC
+ * Lambdas reserve nothing and hold connections on top of this.
  */
 export const USERS_FN_RESERVED_CONCURRENCY = 10;
 

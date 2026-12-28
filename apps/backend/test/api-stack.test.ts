@@ -1,5 +1,7 @@
 import { Match, Template } from 'aws-cdk-lib/assertions';
+import { API_ROUTE_GROUPS } from '../lib/api-routes';
 import { ApiStack, REQUIRED_ACCESS_SCOPE } from '../lib/api-stack';
+import { DB_CONNECTIONS_ALARM } from '../lib/monitoring-stack';
 import { CONNECT_TIMEOUT_MS, USERS_FN_RESERVED_CONCURRENCY } from '../lib/runtime-constants';
 import { STATEMENT_TIMEOUT_MS } from '../functions/helpers/typescript/connection-retry';
 import { AuthStack, type DeployEnvironment } from '../lib/auth-stack';
@@ -70,6 +72,31 @@ describe('ApiStack', () => {
     for (const client of clients) {
       expect(client.Properties.AllowedOAuthScopes).toContain(REQUIRED_ACCESS_SCOPE);
     }
+  });
+
+  it('serves every route in the table, each with the JWT authorizer and only the openid scope', () => {
+    const routes = Object.values(api.findResources('AWS::ApiGatewayV2::Route'));
+    const expected = API_ROUTE_GROUPS.flatMap((group) => group.routes.map((route) => `${route.method} ${route.path}`));
+    expect(routes.map((route) => route.Properties.RouteKey).sort()).toEqual([...expected].sort());
+    for (const route of routes) {
+      expect(route.Properties).toMatchObject({ AuthorizationType: 'JWT', AuthorizerId: expect.anything(), AuthorizationScopes: ['openid'] });
+    }
+  });
+
+  it('has no duplicate group id, integration id or route in the table', () => {
+    for (const values of [
+      API_ROUTE_GROUPS.map((group) => group.id),
+      API_ROUTE_GROUPS.map((group) => group.integrationId),
+      API_ROUTE_GROUPS.flatMap((group) => group.routes.map((route) => `${route.method} ${route.path}`)),
+    ]) {
+      expect(new Set(values).size).toBe(values.length);
+    }
+  });
+
+  it('reserves less concurrency across all route groups than the DB connections alarm', () => {
+    const reserved = Object.values(api.findResources('AWS::Lambda::Function')).map((fn) => fn.Properties.ReservedConcurrentExecutions);
+    expect(reserved).toEqual(API_ROUTE_GROUPS.map((group) => group.reservedConcurrency));
+    expect(reserved.reduce((sum, value) => sum + value, 0)).toBeLessThan(DB_CONNECTIONS_ALARM);
   });
 
   it('serves only GET /users/me', () => {

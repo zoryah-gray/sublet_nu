@@ -5,6 +5,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { Template } from 'aws-cdk-lib/assertions';
+import { API_ROUTE_GROUPS } from '../lib/api-routes';
 import { ApiStack } from '../lib/api-stack';
 import { AuthStack } from '../lib/auth-stack';
 import { DataStack } from '../lib/data-stack';
@@ -51,9 +52,8 @@ describe('API handler conventions', () => {
     expect(offenders.map((file) => path.relative(BACKEND, file))).toEqual([]);
   });
 
-  it('every Lambda in ApiStack is one of the scanned handlers', () => {
-    const stackSource = fs.readFileSync(path.join(BACKEND, 'lib', 'api-stack.ts'), 'utf8');
-    const entries = [...stackSource.matchAll(/entry: path\.join\(__dirname, '([^']+)'\)/g)].map((m) => path.resolve(BACKEND, 'lib', m[1]));
+  it('every Lambda in ApiStack is a route-table entry, and every entry is a scanned handler', () => {
+    const entries = API_ROUTE_GROUPS.map((group) => path.join(BACKEND, group.entry));
     for (const entry of entries) expect(handlers).toContain(entry);
 
     const app = testApp();
