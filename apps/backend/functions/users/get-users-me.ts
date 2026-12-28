@@ -5,6 +5,7 @@ import type { User } from '@sublet-nu/shared/types';
 import { getPool } from '../../db/pool';
 import { withConnectionRetry } from '../helpers/typescript/connection-retry';
 import { errorResponse, HttpError, jsonResponse } from '../helpers/typescript/http-error';
+import { endRequestLog, startRequestLog } from '../helpers/typescript/logger';
 import { requireAccessToken } from '../helpers/typescript/require-access-token';
 import { resolveSession } from '../helpers/typescript/resolve-session';
 
@@ -26,13 +27,14 @@ async function readOwnUser(pool: Pool, userId: string): Promise<User> {
 
 /**
  * Lambda entry point.
- * Input: `event` (APIGatewayProxyEventV2WithJWTAuthorizer), `context` (Pick<Context, 'getRemainingTimeInMillis'>)
+ * Input: `event` (APIGatewayProxyEventV2WithJWTAuthorizer), `context` (Context)
  * Returns: `Promise<APIGatewayProxyStructuredResultV2>`: 200 with the caller's `User`, or the mapped error
  */
 export async function handler(
   event: APIGatewayProxyEventV2WithJWTAuthorizer,
-  context: Pick<Context, 'getRemainingTimeInMillis'>,
+  context: Context,
 ): Promise<APIGatewayProxyStructuredResultV2> {
+  startRequestLog(event, context);
   try {
     const claims = requireAccessToken(event);
     const pool = getPool();
@@ -40,5 +42,7 @@ export async function handler(
     return jsonResponse(200, user);
   } catch (err) {
     return errorResponse(err);
+  } finally {
+    endRequestLog();
   }
 }

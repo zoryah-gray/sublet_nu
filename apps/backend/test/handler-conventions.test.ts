@@ -4,6 +4,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import * as ts from 'typescript';
 import { Template } from 'aws-cdk-lib/assertions';
 import { API_ROUTE_GROUPS } from '../lib/api-routes';
 import { ApiStack } from '../lib/api-stack';
@@ -15,7 +16,9 @@ const BACKEND = path.join(__dirname, '..');
 const FUNCTIONS = path.join(BACKEND, 'functions');
 // Shared helpers, not handlers.
 const SHARED_DIR = path.join(FUNCTIONS, 'helpers');
-const HANDLER_START = /export async function handler\([^)]*\)[^{]*\{\s*try\s*\{\s*const claims = requireAccessToken\(event\);/;
+const HANDLER_START = /export async function handler\([^)]*\)[^{]*\{\s*startRequestLog\(event, context\);\s*try\s*\{\s*const claims = requireAccessToken\(event\);/;
+const LOG_METHODS = new Set(['trace', 'debug', 'info', 'warn', 'error', 'critical']);
+const MESSAGE_CONSTANT = /^[A-Z][A-Z0-9_]*$/;
 
 /**
  * Every .ts file under a directory.
@@ -30,6 +33,26 @@ function tsFiles(root: string): string[] {
   });
 }
 
+/**
+ * Log calls that could print data unreduced: any console call, and a logger call whose first argument is not a string literal, template literal or ALL_CAPS constant.
+ * Input: `source` (string)
+ * Returns: `string[]`: the offending calls' text
+ */
+function unsafeLogCalls(source: string): string[] {
+  const offenders: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isPropertyAccessExpression(node) && node.expression.getText() === 'console') offenders.push(node.parent.getText());
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.expression.getText() === 'logger' && LOG_METHODS.has(node.expression.name.text)) {
+      const first = node.arguments[0];
+      const safe = first !== undefined && (ts.isStringLiteralLike(first) || ts.isTemplateExpression(first) || (ts.isIdentifier(first) && MESSAGE_CONSTANT.test(first.text)));
+      if (!safe) offenders.push(node.getText());
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(ts.createSourceFile('source.ts', source, ts.ScriptTarget.Latest, true));
+  return offenders;
+}
+
 const handlers = tsFiles(FUNCTIONS).filter((file) => !file.startsWith(SHARED_DIR) && /export async function handler\b/.test(fs.readFileSync(file, 'utf8')));
 
 describe('API handler conventions', () => {
@@ -37,12 +60,13 @@ describe('API handler conventions', () => {
     expect(handlers.map((file) => path.relative(BACKEND, file))).toContain(path.join('functions', 'users', 'get-users-me.ts'));
   });
 
-  it.each(handlers.map((file) => [path.relative(BACKEND, file), file]))('%s calls requireAccessToken(event) first and uses getPool() with the retry', (_name, file) => {
+  it.each(handlers.map((file) => [path.relative(BACKEND, file), file]))('%s starts the request log, calls requireAccessToken(event) first and uses getPool() with the retry', (_name, file) => {
     const source = fs.readFileSync(file, 'utf8');
     expect(source).toMatch(HANDLER_START);
     expect(source).toContain('getPool()');
     expect(source).toContain('withConnectionRetry(');
     expect(source).not.toMatch(/new Pool\(/);
+    expect(source).toMatch(/finally \{\s*endRequestLog\(\);/);
   });
 
   it('no Lambda source except db/pool.ts constructs a Pool', () => {
@@ -50,6 +74,19 @@ describe('API handler conventions', () => {
       .filter((file) => file !== path.join(BACKEND, 'db', 'pool.ts'))
       .filter((file) => /new Pool\(/.test(fs.readFileSync(file, 'utf8')));
     expect(offenders.map((file) => path.relative(BACKEND, file))).toEqual([]);
+  });
+
+  it('the log check rejects what it should and accepts what it should', () => {
+    for (const bad of ['console.log(1)', 'logger.error(err)', 'logger.info({ a: 1 })', 'logger.warn(message)', "logger.error('a' + b)"]) {
+      expect(unsafeLogCalls(bad)).toHaveLength(1);
+    }
+    expect(unsafeLogCalls("logger.info('a'); logger.warn(`b ${c}`); logger.error(FIXED_MESSAGE, err);")).toEqual([]);
+  });
+
+  it('no TypeScript Lambda code calls console or logs a non-literal message', () => {
+    const offenders = [...tsFiles(FUNCTIONS), ...tsFiles(path.join(BACKEND, 'db'))]
+      .flatMap((file) => unsafeLogCalls(fs.readFileSync(file, 'utf8')).map((call) => `${path.relative(BACKEND, file)}: ${call}`));
+    expect(offenders).toEqual([]);
   });
 
   it('every Lambda in ApiStack is a route-table entry, and every entry is a scanned handler', () => {

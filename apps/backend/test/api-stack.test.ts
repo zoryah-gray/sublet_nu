@@ -99,6 +99,14 @@ describe('ApiStack', () => {
     expect(reserved.reduce((sum, value) => sum + value, 0)).toBeLessThan(DB_CONNECTIONS_ALARM);
   });
 
+  it('names the service per group, logs at INFO and never logs the event', () => {
+    for (const group of API_ROUTE_GROUPS) {
+      api.hasResourceProperties('AWS::Lambda::Function', {
+        Environment: { Variables: Match.objectLike({ POWERTOOLS_SERVICE_NAME: group.id, POWERTOOLS_LOG_LEVEL: 'INFO', POWERTOOLS_LOGGER_LOG_EVENT: 'false' }) },
+      });
+    }
+  });
+
   it('serves only GET /users/me', () => {
     const keys = Object.values(api.findResources('AWS::ApiGatewayV2::Route')).map((r) => r.Properties.RouteKey);
     expect(keys).toEqual(['GET /users/me']);

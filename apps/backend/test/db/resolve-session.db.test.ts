@@ -8,6 +8,7 @@ import { HttpError } from '../../functions/helpers/typescript/http-error';
 import { resolveSession, type Queryable } from '../../functions/helpers/typescript/resolve-session';
 import { EMAIL_CONFLICT_LOG } from '../../lib/runtime-constants';
 import { testDatabaseUrl, uniqueBase } from './test-database';
+import { captureLogs } from '../log-capture';
 
 const DOMAIN = 'session.test.subletnu.invalid';
 const pool = new Pool({ connectionString: testDatabaseUrl(), max: 2 });
@@ -75,10 +76,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  logLines = [];
-  jest.spyOn(console, 'log').mockImplementation((line: string) => {
-    logLines.push(String(line));
-  });
+  logLines = captureLogs();
 });
 
 afterEach(() => {
@@ -109,7 +107,7 @@ describe('resolveSession', () => {
     expect(rows).toHaveLength(1);
     expect(id).toBe(rows[0].id);
     expect(rows[0].full_name).toBe('Ada Gray');
-    expect(logLines).toContain(`user-provisioned-by-api sub=${claims.sub}`);
+    expect(logLines.join('\n')).toContain(`user-provisioned-by-api sub=${claims.sub}`);
   });
 
   it('two concurrent first requests for one sub both succeed with the same row', async () => {

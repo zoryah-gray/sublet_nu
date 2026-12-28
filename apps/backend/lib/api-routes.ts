@@ -76,6 +76,10 @@ export function createApiFunction(
       DB_PORT: dbInstance.dbInstanceEndpointPort,
       DB_USER: DB_IAM_USER,
       DB_NAME: DB_NAME,
+      POWERTOOLS_SERVICE_NAME: group.id,
+      POWERTOOLS_LOG_LEVEL: 'INFO',
+      // Events carry the access token's claims (email, name); never log them.
+      POWERTOOLS_LOGGER_LOG_EVENT: 'false',
     },
     logGroup,
     bundling: {
