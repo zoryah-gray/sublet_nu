@@ -25,8 +25,10 @@ export interface ApiStackProps extends cdk.StackProps {
 }
 
 // Gateway must return 429s before Lambda's reserved-concurrency limit does, because a throttled Lambda surfaces through
-// HTTP API as a 5xx. So the burst equals the reservation, and the steady rate assumes every environment cold at ~1 s a
-// request (VPC, TLS, IAM token): reservation / 1 s. Derived, so raising the reservation raises both.
+// HTTP API as a 5xx. So the burst equals the reservation, and the steady rate assumes a typical cold request holds an
+// environment ~1 s (VPC, TLS, IAM token): reservation / 1 s. That is typical, not a bound: a slow connect can hold one up
+// to 13 s (8 s connect timeout + 5 s statement), and sustained load like that surfaces as Lambda throttling, not a 429.
+// Derived, so raising the reservation raises both.
 const COLD_REQUEST_SECONDS = 1;
 const STAGE_THROTTLE_BURST_LIMIT = USERS_FN_RESERVED_CONCURRENCY;
 const STAGE_THROTTLE_RATE_LIMIT = USERS_FN_RESERVED_CONCURRENCY / COLD_REQUEST_SECONDS;
@@ -79,7 +81,7 @@ export class ApiStack extends cdk.Stack {
       vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_ISOLATED },
       allowAllOutbound: false,
       memorySize: 512,
-      // Fits a failed first attempt (4 s connect) plus a full retry (4 s connect + 5 s statement).
+      // Must exceed one worst-case attempt (8 s connect + 5 s statement = 13 s). A retry starts only if that much remains (connection-retry.ts), so a full connect timeout returns 503 instead of retrying.
       timeout: cdk.Duration.seconds(15),
       reservedConcurrentExecutions: USERS_FN_RESERVED_CONCURRENCY,
       environment: {

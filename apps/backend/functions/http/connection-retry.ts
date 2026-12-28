@@ -12,7 +12,7 @@ const CONNECTION_EXCEPTION_CLASS = '08';
 const NETWORK_ERROR_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EPIPE']);
 const NETWORK_ERROR_MESSAGES = ['timeout exceeded when trying to connect', 'Connection terminated', 'Client has encountered a connection error'];
 // app_user's role-level statement_timeout on RDS.
-const STATEMENT_TIMEOUT_MS = 5000;
+export const STATEMENT_TIMEOUT_MS = 5000;
 // A retry only starts if a whole worst-case attempt (connect, then one statement at its timeout) still fits before Lambda kills the invocation.
 export const RETRY_MIN_REMAINING_MS = CONNECT_TIMEOUT_MS + STATEMENT_TIMEOUT_MS;
 

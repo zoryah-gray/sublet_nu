@@ -10,4 +10,5 @@ export const EMAIL_CONFLICT_LOG = 'constraint=users_email_key';
  */
 export const USERS_FN_RESERVED_CONCURRENCY = 10;
 
-export const CONNECT_TIMEOUT_MS = 4000;
+/** TS Lambdas' connect budget, covering a cold VPC + TLS + IAM-token connect. ProvisionUserFn is separate (DB_CONNECT_TIMEOUT 4, inside Cognito's 5 s limit). UsersFn's timeout must exceed this plus STATEMENT_TIMEOUT_MS (test/api-stack.test.ts). */
+export const CONNECT_TIMEOUT_MS = 8000;

@@ -1,6 +1,7 @@
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { ApiStack, REQUIRED_ACCESS_SCOPE } from '../lib/api-stack';
-import { USERS_FN_RESERVED_CONCURRENCY } from '../lib/runtime-constants';
+import { CONNECT_TIMEOUT_MS, USERS_FN_RESERVED_CONCURRENCY } from '../lib/runtime-constants';
+import { STATEMENT_TIMEOUT_MS } from '../functions/http/connection-retry';
 import { AuthStack, type DeployEnvironment } from '../lib/auth-stack';
 import { DataStack } from '../lib/data-stack';
 import { TEST_ENV, testApp } from './cdk-test-app';
@@ -87,6 +88,11 @@ describe('ApiStack', () => {
 
   it('reserves 10 concurrent executions for UsersFn (one DB connection each)', () => {
     api.hasResourceProperties('AWS::Lambda::Function', { ReservedConcurrentExecutions: 10, Runtime: 'nodejs22.x', Timeout: 15 });
+  });
+
+  it('gives UsersFn a Lambda timeout longer than one worst-case attempt (connect timeout + statement timeout)', () => {
+    const [usersFn] = Object.values(api.findResources('AWS::Lambda::Function', { Properties: { ReservedConcurrentExecutions: USERS_FN_RESERVED_CONCURRENCY } }));
+    expect(CONNECT_TIMEOUT_MS + STATEMENT_TIMEOUT_MS).toBeLessThan(usersFn.Properties.Timeout * 1000);
   });
 
   it('grants exactly one rds-db:connect statement, scoped to app_user on this instance', () => {
