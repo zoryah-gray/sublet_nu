@@ -4,8 +4,8 @@
 
 import { randomUUID } from 'crypto';
 import { Pool } from 'pg';
-import { HttpError } from '../../functions/http/http-error';
-import { resolveSession, type Queryable } from '../../functions/http/resolve-session';
+import { HttpError } from '../../functions/helpers/typescript/http-error';
+import { resolveSession, type Queryable } from '../../functions/helpers/typescript/resolve-session';
 import { EMAIL_CONFLICT_LOG } from '../../lib/runtime-constants';
 import { testDatabaseUrl, uniqueBase } from './test-database';
 

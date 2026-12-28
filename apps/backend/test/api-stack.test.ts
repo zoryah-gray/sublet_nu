@@ -1,7 +1,7 @@
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { ApiStack, REQUIRED_ACCESS_SCOPE } from '../lib/api-stack';
 import { CONNECT_TIMEOUT_MS, USERS_FN_RESERVED_CONCURRENCY } from '../lib/runtime-constants';
-import { STATEMENT_TIMEOUT_MS } from '../functions/http/connection-retry';
+import { STATEMENT_TIMEOUT_MS } from '../functions/helpers/typescript/connection-retry';
 import { AuthStack, type DeployEnvironment } from '../lib/auth-stack';
 import { DataStack } from '../lib/data-stack';
 import { TEST_ENV, testApp } from './cdk-test-app';

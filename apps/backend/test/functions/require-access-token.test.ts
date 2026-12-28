@@ -1,6 +1,6 @@
 import type { APIGatewayProxyEventV2WithJWTAuthorizer } from 'aws-lambda';
-import { HttpError } from '../../functions/http/http-error';
-import { requireAccessToken } from '../../functions/http/require-access-token';
+import { HttpError } from '../../functions/helpers/typescript/http-error';
+import { requireAccessToken } from '../../functions/helpers/typescript/require-access-token';
 
 const SUB = '8f2c1b9e-3d4a-4e5f-9a6b-7c8d9e0f1a2b';
 

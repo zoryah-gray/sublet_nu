@@ -13,7 +13,7 @@ import { TEST_ENV, testApp } from './cdk-test-app';
 const BACKEND = path.join(__dirname, '..');
 const FUNCTIONS = path.join(BACKEND, 'functions');
 // Shared helpers, not handlers.
-const SHARED_DIR = path.join(FUNCTIONS, 'http');
+const SHARED_DIR = path.join(FUNCTIONS, 'helpers');
 const HANDLER_START = /export async function handler\([^)]*\)[^{]*\{\s*try\s*\{\s*const claims = requireAccessToken\(event\);/;
 
 /**

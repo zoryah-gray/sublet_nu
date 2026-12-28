@@ -2,7 +2,7 @@
 // (a failed PostConfirmation heals here); (3) a separate deleted_at check. ensure_user() returns the id of an existing
 // row whether or not it is soft-deleted and never revives it, so folding step 3 into step 2 lets a deleted user through.
 import { DatabaseError, type Pool } from 'pg';
-import { EMAIL_CONFLICT_LOG, PROVISIONING_DB_ERROR_LOG } from '../../lib/runtime-constants';
+import { EMAIL_CONFLICT_LOG, PROVISIONING_DB_ERROR_LOG } from '../../../lib/runtime-constants';
 import { isConnectionLoss } from './connection-retry';
 import { HttpError } from './http-error';
 import type { AccessClaims } from './require-access-token';

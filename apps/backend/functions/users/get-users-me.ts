@@ -3,10 +3,10 @@ import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyStructured
 import type { Pool } from 'pg';
 import type { User } from '@sublet-nu/shared/types';
 import { getPool } from '../../db/pool';
-import { withConnectionRetry } from '../http/connection-retry';
-import { errorResponse, HttpError, jsonResponse } from '../http/http-error';
-import { requireAccessToken } from '../http/require-access-token';
-import { resolveSession } from '../http/resolve-session';
+import { withConnectionRetry } from '../helpers/typescript/connection-retry';
+import { errorResponse, HttpError, jsonResponse } from '../helpers/typescript/http-error';
+import { requireAccessToken } from '../helpers/typescript/require-access-token';
+import { resolveSession } from '../helpers/typescript/resolve-session';
 
 /**
  * Reads the caller's row by the id resolveSession returned (scoped in SQL, never by a request field). A row deleted since the session check is a 403.
