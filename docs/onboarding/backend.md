@@ -54,11 +54,13 @@ The API is a table of route groups in [api-routes.ts](../../apps/backend/lib/api
 |---|---|---|---|
 | `users` | `GET /users/me` | [get-users-me.ts](../../apps/backend/functions/users/get-users-me.ts) | 10 |
 
+Each group has one route today. A group has one handler and nothing dispatches on the route, so a second route in a group would run the first route's code.
+
 To add a route:
 
 1. Write the handler in `functions/<domain>/`. Copy the shape of `get-users-me.ts`.
-2. Add the route to a group in `API_ROUTE_GROUPS`, or add a group.
-3. If you add a group, add per-route throttle limits and check the [connection budget](#limits).
+2. Add a new group to `API_ROUTE_GROUPS` with that handler and the route.
+3. Add per-route throttle limits and check the [connection budget](#limits).
 
 [handler-conventions.test.ts](../../apps/backend/test/handler-conventions.test.ts) fails a handler that does not do all of these:
 

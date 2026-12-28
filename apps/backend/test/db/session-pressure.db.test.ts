@@ -9,7 +9,7 @@ import { randomUUID } from 'crypto';
 import { Pool } from 'pg';
 import { HttpError } from '../../functions/helpers/typescript/http-error';
 import { resolveSession } from '../../functions/helpers/typescript/resolve-session';
-import { captureLogs } from '../log-capture';
+import { captureLogs } from '../lambda-test-helpers';
 import { USERS_FN_RESERVED_CONCURRENCY } from '../../lib/runtime-constants';
 import { testDatabaseUrl, uniqueBase } from './test-database';
 

@@ -8,7 +8,7 @@ import { HttpError } from '../../functions/helpers/typescript/http-error';
 import { resolveSession, type Queryable } from '../../functions/helpers/typescript/resolve-session';
 import { EMAIL_CONFLICT_LOG } from '../../lib/runtime-constants';
 import { testDatabaseUrl, uniqueBase } from './test-database';
-import { captureLogs } from '../log-capture';
+import { captureLogs } from '../lambda-test-helpers';
 
 const DOMAIN = 'session.test.subletnu.invalid';
 const pool = new Pool({ connectionString: testDatabaseUrl(), max: 2 });

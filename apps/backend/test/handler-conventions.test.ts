@@ -19,6 +19,8 @@ const SHARED_DIR = path.join(FUNCTIONS, 'helpers');
 const HANDLER_START = /export async function handler\([^)]*\)[^{]*\{\s*startRequestLog\(event, context\);\s*try\s*\{\s*const claims = requireAccessToken\(event\);/;
 const LOG_METHODS = new Set(['trace', 'debug', 'info', 'warn', 'error', 'critical']);
 const MESSAGE_CONSTANT = /^[A-Z][A-Z0-9_]*$/;
+// A caught error, or an error field that can hold a row or an email, interpolated into a message.
+const UNSAFE_INTERPOLATION = /^(e|err|error)$|\.(message|detail|stack|cause)\b/;
 
 /**
  * Every .ts file under a directory.
@@ -34,7 +36,7 @@ function tsFiles(root: string): string[] {
 }
 
 /**
- * Log calls that could print data unreduced: any console call, and a logger call whose first argument is not a string literal, template literal or ALL_CAPS constant.
+ * Log calls that could print data unreduced: any console call, and a logger call whose first argument is not a string literal, ALL_CAPS constant, or template literal that interpolates no error or error text.
  * Input: `source` (string)
  * Returns: `string[]`: the offending calls' text
  */
@@ -44,7 +46,7 @@ function unsafeLogCalls(source: string): string[] {
     if (ts.isPropertyAccessExpression(node) && node.expression.getText() === 'console') offenders.push(node.parent.getText());
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && node.expression.expression.getText() === 'logger' && LOG_METHODS.has(node.expression.name.text)) {
       const first = node.arguments[0];
-      const safe = first !== undefined && (ts.isStringLiteralLike(first) || ts.isTemplateExpression(first) || (ts.isIdentifier(first) && MESSAGE_CONSTANT.test(first.text)));
+      const safe = first !== undefined && (ts.isStringLiteralLike(first) || (ts.isTemplateExpression(first) && !first.templateSpans.some((span) => UNSAFE_INTERPOLATION.test(span.expression.getText()))) || (ts.isIdentifier(first) && MESSAGE_CONSTANT.test(first.text)));
       if (!safe) offenders.push(node.getText());
     }
     ts.forEachChild(node, visit);
@@ -77,10 +79,10 @@ describe('API handler conventions', () => {
   });
 
   it('the log check rejects what it should and accepts what it should', () => {
-    for (const bad of ['console.log(1)', 'logger.error(err)', 'logger.info({ a: 1 })', 'logger.warn(message)', "logger.error('a' + b)"]) {
+    for (const bad of ['console.log(1)', 'logger.error(err)', 'logger.info({ a: 1 })', 'logger.warn(message)', "logger.error('a' + b)", 'logger.error(`x ${err}`)', 'logger.error(`x ${err.message}`)']) {
       expect(unsafeLogCalls(bad)).toHaveLength(1);
     }
-    expect(unsafeLogCalls("logger.info('a'); logger.warn(`b ${c}`); logger.error(FIXED_MESSAGE, err);")).toEqual([]);
+    expect(unsafeLogCalls("logger.info('a'); logger.warn(`b ${c} ${err.name}`); logger.error(FIXED_MESSAGE, err);")).toEqual([]);
   });
 
   it('no TypeScript Lambda code calls console or logs a non-literal message', () => {

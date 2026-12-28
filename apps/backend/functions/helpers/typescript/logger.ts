@@ -5,7 +5,7 @@ import { Logger } from '@aws-lambda-powertools/logger';
 import type { APIGatewayProxyEventV2WithJWTAuthorizer, Context } from 'aws-lambda';
 
 /**
- * Cuts any Error down to its name and code, so a Postgres message, detail or cause can never reach a log.
+ * Cuts any Error object down to its name and code, dropping message, stack, cause and Postgres detail. Text already copied out of an error is not caught.
  * Input: `_key` (string), `value` (unknown)
  * Returns: `unknown`: `{ name, code }` for an Error, else the value
  */

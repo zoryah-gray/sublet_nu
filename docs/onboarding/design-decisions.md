@@ -28,7 +28,7 @@ These choices affect route handlers.
 
 ### One Lambda per route group
 
-A table of groups gives each domain its own role, log group and concurrency without a Lambda for every route. A route entry holds only a method and path, so it cannot switch off the authorizer.
+A table of groups gives each domain its own role, log group and concurrency. Several routes per group need routing inside the Lambda, which is not built. A route entry holds only a method and path, so it cannot switch off the authorizer.
 
 ### The stage throttle equals the reservation
 

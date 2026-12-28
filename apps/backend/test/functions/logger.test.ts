@@ -1,14 +1,14 @@
 // What the shared logger actually writes: capture works, errors are reduced, request keys do not leak, and the two
 // alarm strings reach the line.
 
-import type { APIGatewayProxyEventV2WithJWTAuthorizer, Context } from 'aws-lambda';
+import type { APIGatewayProxyEventV2WithJWTAuthorizer } from 'aws-lambda';
 import { DatabaseError } from 'pg';
 import { getPool } from '../../db/pool';
 import { logger } from '../../functions/helpers/typescript/logger';
 import { resolveSession, type Queryable } from '../../functions/helpers/typescript/resolve-session';
 import { handler } from '../../functions/users/get-users-me';
 import { EMAIL_CONFLICT_LOG, PROVISIONING_DB_ERROR_LOG } from '../../lib/runtime-constants';
-import { captureLogs } from '../log-capture';
+import { captureLogs, lambdaContext } from '../lambda-test-helpers';
 
 jest.mock('../../db/pool', () => ({ getPool: jest.fn() }));
 
@@ -37,8 +37,7 @@ async function failingRequest(requestId: string): Promise<void> {
     throw new TypeError(`secret ${EMAIL}`);
   });
   const event = { requestContext: { requestId, authorizer: { jwt: { claims: { ...CLAIMS, token_use: 'access' } } } } };
-  const context = { awsRequestId: `lambda-${requestId}`, functionName: 'UsersFn', getRemainingTimeInMillis: () => 15_000 };
-  await handler(event as unknown as APIGatewayProxyEventV2WithJWTAuthorizer, context as unknown as Context);
+  await handler(event as unknown as APIGatewayProxyEventV2WithJWTAuthorizer, lambdaContext({ awsRequestId: `lambda-${requestId}`, functionName: 'UsersFn' }));
 }
 
 /**

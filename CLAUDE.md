@@ -27,8 +27,8 @@ A Nextjs web application for a short-term housing marketplace for Northwestern U
 | Layer          | Choice                                              |
 | -------------- | --------------------------------------------------- |
 | Infrastructure | [AWS CDK](https://aws.amazon.com/cdk/) (TypeScript) |
-| Database       | PostgreSQL (planned)                                |
-| Auth           | NextAuth (planned)                                  |
+| Database       | PostgreSQL 17 on Amazon RDS                         |
+| Auth           | Amazon Cognito with Google sign-in (ADR 8)          |
 
 ---
 
@@ -49,12 +49,14 @@ A Nextjs web application for a short-term housing marketplace for Northwestern U
 | `apps/frontend/app/lib/definitions.ts`  | Frontend-only definitions: Tailwind style maps, display labels, form and props shapes. Types shared with the backend live in `packages/shared/src/types.ts` (import `@sublet-nu/shared/types`) |
 | `apps/frontend/app/lib/utils.ts`        | Utility functions used by multiple components and routes                                                                                                                                                                                                                                                                   |
 | `apps/backend/`                         | AWS CDK infrastructure stack                                                                                                                                                                                                                                                                                                |
+| `apps/backend/lib/api-routes.ts`        | The API route table and `createApiFunction`; add routes here                                                                                                                                                                                                                                                              |
+| `apps/backend/functions/helpers/typescript/` | Code shared by TypeScript handlers: access check, session resolution, errors, retry, logger                                                                                                                                                                                                                      |
 | `packages/shared/`                      | Domain types shared between `apps/frontend` and `apps/backend` (DB-schema-relevant enums/types — see the `sql-conventions` skill)                                                                                                                                                                                              |
 | `references_mockups/`                   | files with the suffix _\_references are design inspiration reference photos and files with suffix _\_mockups are directly designed implementation and supercede any major design designs from \*\_references. For example, if given a dashboard_reference and dashboard_mockup, dashboard_mockup should be followed first. |
 
 ## Production Constraints
 
-**IMPORTANT**: SubletNU is deployed and serving real Northwestern students. It holds
+**IMPORTANT**: SubletNU is not deployed to production yet, but it will be, and it will serve real Northwestern students (today only `dev` is deployed, for test accounts and testers with real Gmail addresses). It holds
 names, university emails, home addresses, and private messages. It runs on a personal
 AWS account with a target budget under $30/month.
 
@@ -146,6 +148,7 @@ const someVariable: {
   - Plan Mode: aws-well-architected-review and aws-security for CDK, Lambda, IAM review.
   - While coding: security-guidance stays on; fix its warnings before moving on.
   - Before every PR: run code-review and a security-guidance diff pass; list findings in the PR.
+  - Alongside those reviews, before every PR: review AI-generated code for technical debt, security vulnerabilities and over-engineered logic; list findings in the PR.
 - Any plugin, skill, hook or MCP server that would touch AWS credentials: flag it and ask first.
 - Never deploy from a plugin. Deploys run from CI on merge to `main` (`.github/workflows/ci-backend.yml`) and follow cost-guardrails.md; merging a branch deploys its stacks.
 - After any code change, update the affected .claude/docs file or skill in the same branch.

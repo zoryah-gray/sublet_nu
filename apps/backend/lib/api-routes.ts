@@ -31,6 +31,7 @@ export interface ApiRouteGroup {
   // Handler file, relative to apps/backend.
   entry: string;
   reservedConcurrency: number;
+  // One until in-Lambda routing exists: every route here runs `entry` (test/api-stack.test.ts).
   routes: readonly ApiRoute[];
 }
 

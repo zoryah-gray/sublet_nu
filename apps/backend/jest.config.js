@@ -1,4 +1,4 @@
-// Makes Powertools Logger write through the global console, so tests can capture it (test/log-capture.ts).
+// Makes Powertools Logger write through the global console, so tests can capture it (test/lambda-test-helpers.ts).
 process.env.POWERTOOLS_DEV = 'true';
 
 module.exports = {

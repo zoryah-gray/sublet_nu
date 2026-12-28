@@ -2,7 +2,7 @@ import { DatabaseError } from 'pg';
 import { isConnectionLoss, RETRY_MIN_REMAINING_MS, withConnectionRetry } from '../../functions/helpers/typescript/connection-retry';
 import { CONNECT_TIMEOUT_MS } from '../../lib/runtime-constants';
 import { HttpError } from '../../functions/helpers/typescript/http-error';
-import { captureLogs } from '../log-capture';
+import { captureLogs } from '../lambda-test-helpers';
 
 /** A DatabaseError with a given SQLSTATE, as pg would raise it. */
 function pgError(code: string): DatabaseError {
