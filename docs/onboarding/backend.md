@@ -60,12 +60,13 @@ To add a route:
 2. Add a new group to `API_ROUTE_GROUPS` with that handler and the route.
 3. Add per-route throttle limits and check the [connection limits](#limits).
 
-[handler-conventions.test.ts](../../apps/backend/test/handler-conventions.test.ts) fails a handler that does not do all of these:
+The tests fail an API Lambda, or any TypeScript Lambda code for the last rule, that does not do all of these:
 
-- call `startRequestLog` before `try` and `endRequestLog` in `finally`
-- call `requireAccessToken(event)` first
-- get its connection from `getPool()` inside `withConnectionRetry`
-- log only a literal, template or constant message
+| Rule | Test |
+|---|---|
+| Call `requireAccessToken(event)` first inside `try` | [require-access-token.test.ts](../../apps/backend/test/functions/require-access-token.test.ts) |
+| Get its connection from `getPool()` inside `withConnectionRetry` | [api-route-conventions.test.ts](../../apps/backend/test/api-route-conventions.test.ts) |
+| Pass `console` one argument, with a fixed message and no error text ([conventions](../../apps/backend/docs/conventions.md)) | [logging.test.ts](../../apps/backend/test/functions/logging.test.ts) |
 
 ## Shared code
 
@@ -77,7 +78,6 @@ Shared handler code is in [functions/helpers](../../apps/backend/functions/helpe
 | `resolve-session.ts`      | Finds or creates the caller's `users` row and refuses a deleted one                 |
 | `connection-retry.ts`     | One retry after a lost connection; `STATEMENT_TIMEOUT_MS`                           |
 | `http-error.ts`           | Error codes, status codes and JSON responses                                        |
-| `logger.ts`               | The one Powertools Logger and the per-request keys                                  |
 
 Other shared code is here:
 
@@ -129,7 +129,7 @@ sequenceDiagram
 The steps are:
 
 1. The API's JWT authorizer verifies the token. It is set for the whole API in [api-stack.ts](../../apps/backend/lib/api-stack.ts). A bad token gets 401 and no Lambda runs. An ID token gets 403 because it has no `openid` scope.
-2. [get-users-me.ts](../../apps/backend/functions/users/get-users-me.ts) starts the request log and calls `requireAccessToken`.
+2. [get-users-me.ts](../../apps/backend/functions/users/get-users-me.ts) calls `requireAccessToken`.
 3. `getPool()` returns the pooled connection. A new one logs in with an IAM token over TLS.
 4. `resolveSession` looks the user up by `sub`. With no row, it calls `ensure_user()`. It then refuses a soft-deleted row with 403.
 5. The handler reads the row by the `users.id` that step 4 returned, in SQL.
@@ -215,7 +215,7 @@ Access and ID tokens last 1 hour. The refresh token lasts 5 days. The `dev`-only
 
 ### Environment variables
 
-`UsersFn` gets `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_NAME`, `POWERTOOLS_SERVICE_NAME` (the group name), `POWERTOOLS_LOG_LEVEL` (`INFO`) and `POWERTOOLS_LOGGER_LOG_EVENT` (`false`). CDK needs `environment` (`dev` or `prod`) and `alertEmail`; neither has a default.
+`UsersFn` gets `DB_HOST`, `DB_PORT`, `DB_USER` and `DB_NAME`. CDK needs `environment` (`dev` or `prod`) and `alertEmail`; neither has a default.
 
 ## Tests
 
@@ -229,8 +229,8 @@ The tests are:
 | Access-token check                                     | `test/functions/require-access-token.test.ts`                                               | CI, jest                                                                          |
 | Session resolution                                     | `test/db/resolve-session.db.test.ts`                                                        | CI, jest with database                                                            |
 | `GET /users/me`, including **a deleted user**          | [get-users-me.db.test.ts](../../apps/backend/test/db/get-users-me.db.test.ts)               | CI, jest with database                                                            |
-| Logger output and privacy                              | `test/functions/logger.test.ts`                                                             | CI, jest                                                                          |
-| Handler and log conventions                            | `test/handler-conventions.test.ts`                                                          | CI, jest                                                                          |
+| Log call rules and log privacy                         | `test/functions/logging.test.ts`                                                            | CI, jest                                                                          |
+| API route conventions                                  | `test/api-route-conventions.test.ts`                                                        | CI, jest                                                                          |
 | Stacks and shared strings                               | `test/api-stack.test.ts`, `test/monitoring-stack.test.ts`, `test/runtime-constants.test.ts` | CI, jest                                                                          |
 | Deployed API: bad and ID tokens never reach the Lambda | `scripts/api-smoke.sh`                                                                      | By hand after an API deploy                                                       |
 | Real Cognito and RDS                                   | `test/integration/test_auth_sandbox.py`                                                     | By hand, `SUBLETNU_SANDBOX=1`                                                     |

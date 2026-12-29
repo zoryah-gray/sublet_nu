@@ -42,9 +42,9 @@ The authorizer's audience check accepts ID tokens too, so the required `openid` 
 
 The pool has `max: 1`, so reserved concurrency is also the most connections a group can hold. Raising either without rechecking the database connection limit fails only under real load.
 
-### Powertools Logger
+### Logging
 
-Powertools adds the request context to each line and gives one place to reduce errors to name and code. A Postgres error's `detail` can contain an email. [ADR 14](../adr/adr_14_typescript_lambda_logging.md) holds the options; the decision is still open.
+The TypeScript Lambdas write to `console` in Lambda's JSON log format, with no logging library. [ADR 14](../adr/adr_14_typescript_lambda_logging.md) compares this with Powertools Logger and says when to reconsider.
 
 ## Database and users
 

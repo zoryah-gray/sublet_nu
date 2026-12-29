@@ -176,6 +176,12 @@ Follow these steps (a fuller walkthrough lives outside this repository):
    migration name and `pgcode` only, and the whole run is rolled back.
 5. Switch back to your normal role.
 
+## Trace a failed request
+
+1. Take the `apigw-requestid` header from the failed response. This header name is not yet verified against the deployed API.
+2. In the function's log group, open Logs Insights and find the error line: `filter message.apiRequestId = "<id>"`.
+3. Copy that line's `requestId` and search for it, `filter requestId = "<id>"`, to see every line of the request.
+
 ## Reconcile users
 
 `scripts/reconcile-users.sh dev` lists Cognito users with no `users` row, and the reverse, by `sub` only. CI runs it monthly. Its header documents `--check-conflict` for account conflicts.
