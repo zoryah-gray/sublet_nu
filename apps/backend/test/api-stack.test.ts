@@ -100,11 +100,12 @@ describe('ApiStack', () => {
     expect(reserved.reduce((sum, value) => sum + value, 0)).toBeLessThan(DB_CONNECTIONS_ALARM);
   });
 
-  it('names the service per group, logs at INFO and never logs the event', () => {
-    for (const group of API_ROUTE_GROUPS) {
-      api.hasResourceProperties('AWS::Lambda::Function', {
-        Environment: { Variables: Match.objectLike({ POWERTOOLS_SERVICE_NAME: group.id, POWERTOOLS_LOG_LEVEL: 'INFO', POWERTOOLS_LOGGER_LOG_EVENT: 'false' }) },
-      });
+  it('writes every API Lambda log as JSON at INFO, with no logging library settings', () => {
+    const functions = Object.values(api.findResources('AWS::Lambda::Function'));
+    expect(functions).toHaveLength(API_ROUTE_GROUPS.length);
+    for (const fn of functions) {
+      expect(fn.Properties.LoggingConfig).toMatchObject({ LogFormat: 'JSON', ApplicationLogLevel: 'INFO' });
+      expect(Object.keys(fn.Properties.Environment.Variables).filter((key) => key.startsWith('POWERTOOLS_'))).toEqual([]);
     }
   });
 

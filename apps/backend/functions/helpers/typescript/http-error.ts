@@ -1,7 +1,6 @@
 // The one error type handlers throw for an outcome the caller should see, and the one place that turns it (or anything
 // unexpected) into a response. Bodies carry a short machine-readable code only, never a message, email or driver text.
-import type { APIGatewayProxyStructuredResultV2 } from 'aws-lambda';
-import { logger } from './logger';
+import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyStructuredResultV2 } from 'aws-lambda';
 
 const SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS = 1;
 
@@ -39,15 +38,25 @@ export function jsonResponse(
 }
 
 /**
- * Maps a thrown value to a response; any non-HttpError is a 500 and only its type is logged.
- * Input: `err` (unknown)
+ * Maps a thrown value to a response (any non-HttpError is a 500) and logs one line for it: warn for 4xx, error for 5xx.
+ * Input: `err` (unknown), `event` (APIGatewayProxyEventV2WithJWTAuthorizer)
  * Returns: `APIGatewayProxyStructuredResultV2`: the HttpError's status and code
  */
-export function errorResponse(err: unknown): APIGatewayProxyStructuredResultV2 {
-  if (err instanceof HttpError) {
-    const headers: Record<string, string> = err.code === 'service_unavailable' ? { 'retry-after': String(SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS) } : {};
-    return jsonResponse(STATUS_BY_CODE[err.code], { error: err.code }, headers);
+export function errorResponse(err: unknown, event: APIGatewayProxyEventV2WithJWTAuthorizer): APIGatewayProxyStructuredResultV2 {
+  const code: ErrorCode = err instanceof HttpError ? err.code : 'internal_error';
+  const status = STATUS_BY_CODE[code];
+  // Only the type of an unhandled error: its text can hold an email or a row.
+  let errorType: string | undefined;
+  if (!(err instanceof HttpError)) {
+    errorType = err instanceof Error ? err.name : typeof err;
   }
-  logger.error(`Unhandled error: ${err instanceof Error ? err.name : typeof err}`);
-  return jsonResponse(500, { error: 'internal_error' satisfies ErrorCode });
+  const { routeKey } = event;
+  const apiRequestId = event.requestContext?.requestId;
+  if (status >= 500) {
+    console.error({ message: 'Request failed', status, errorCode: code, routeKey, apiRequestId, errorType });
+  } else {
+    console.warn({ message: 'Request failed', status, errorCode: code, routeKey, apiRequestId, errorType });
+  }
+  const headers: Record<string, string> = code === 'service_unavailable' ? { 'retry-after': String(SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS) } : {};
+  return jsonResponse(status, { error: code }, headers);
 }

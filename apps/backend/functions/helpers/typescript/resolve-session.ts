@@ -5,7 +5,6 @@ import { DatabaseError, type Pool } from 'pg';
 import { EMAIL_CONFLICT_LOG, PROVISIONING_DB_ERROR_LOG } from '../../../lib/runtime-constants';
 import { isConnectionLoss } from './connection-retry';
 import { HttpError } from './http-error';
-import { logger } from './logger';
 import type { AccessClaims } from './require-access-token';
 
 const EMAIL_CONSTRAINT = 'users_email_key';
@@ -62,7 +61,7 @@ function requireActive(userId: string, isDeleted: boolean): string {
  */
 async function provisionUser(pool: Queryable, claims: AccessClaims): Promise<string> {
   const created = await pool.query<{ id: string }>('SELECT ensure_user($1, $2, $3) AS id', [claims.sub, claims.email, claims.name]);
-  logger.info(`user-provisioned-by-api sub=${claims.sub}`);
+  console.info(`user-provisioned-by-api sub=${claims.sub}`);
   return created.rows[0].id;
 }
 
@@ -101,7 +100,7 @@ async function classify(pool: Queryable, claims: AccessClaims, err: unknown): Pr
   const code = (err as { code?: unknown }).code;
   const transient = isConnectionLoss(err);
   // Name and errno code only: a driver message can carry hosts and addresses.
-  logger.error(`Session resolution failed for sub=${claims.sub}: ${err instanceof Error ? err.name : typeof err} code=${typeof code === 'string' ? code : 'none'}${transient ? ' transient' : ''}`);
+  console.error(`Session resolution failed for sub=${claims.sub}: ${err instanceof Error ? err.name : typeof err} code=${typeof code === 'string' ? code : 'none'}${transient ? ' transient' : ''}`);
   return new HttpError(transient ? 'service_unavailable' : 'internal_error', err);
 }
 
@@ -113,19 +112,19 @@ async function classify(pool: Queryable, claims: AccessClaims, err: unknown): Pr
 async function classifyDatabaseError(pool: Queryable, claims: AccessClaims, err: DatabaseError): Promise<HttpError> {
   const { sub } = claims;
   if (err.code === UNIQUE_VIOLATION_SQLSTATE && err.constraint === EMAIL_CONSTRAINT) {
-    logger.warn(`Provisioning unique violation for sub=${sub}: ${EMAIL_CONFLICT_LOG} ${await describeConflictOwner(pool, claims.email)}`);
+    console.warn(`Provisioning unique violation for sub=${sub}: ${EMAIL_CONFLICT_LOG} ${await describeConflictOwner(pool, claims.email)}`);
     return new HttpError('account_conflict');
   }
   if (err.code === UNIQUE_VIOLATION_SQLSTATE && err.constraint === DISPLAY_NAME_CONSTRAINT) {
-    logger.error(`${PROVISIONING_DB_ERROR_LOG} for sub=${sub}: UniqueViolation constraint=${err.constraint} transient`);
+    console.error(`${PROVISIONING_DB_ERROR_LOG} for sub=${sub}: UniqueViolation constraint=${err.constraint} transient`);
     return new HttpError('service_unavailable', err);
   }
   if (err.code === NO_CAMPUS_SQLSTATE) {
-    logger.warn(`Provisioning refused for sub=${sub}: no campus for the email domain`);
+    console.warn(`Provisioning refused for sub=${sub}: no campus for the email domain`);
     return new HttpError('forbidden');
   }
   const transient = isConnectionLoss(err) || (err.code !== undefined && TRANSIENT_SQLSTATES.has(err.code));
   // SQLSTATE and constraint only: Postgres messages can embed the failing row.
-  logger.error(`${PROVISIONING_DB_ERROR_LOG} for sub=${sub}: DatabaseError pgcode=${err.code}${err.constraint ? ` constraint=${err.constraint}` : ''}${transient ? ' transient' : ''}`);
+  console.error(`${PROVISIONING_DB_ERROR_LOG} for sub=${sub}: DatabaseError pgcode=${err.code}${err.constraint ? ` constraint=${err.constraint}` : ''}${transient ? ' transient' : ''}`);
   return new HttpError(transient ? 'service_unavailable' : 'internal_error', err);
 }

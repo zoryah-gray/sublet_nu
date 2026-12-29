@@ -7,7 +7,6 @@ import { readFileSync } from 'fs';
 import * as path from 'path';
 import { Signer } from '@aws-sdk/rds-signer';
 import { Pool } from 'pg';
-import { logger } from '../functions/helpers/typescript/logger';
 import { CONNECT_TIMEOUT_MS } from '../lib/runtime-constants';
 
 const IDLE_TIMEOUT_MS = 30_000;
@@ -54,6 +53,6 @@ export function getPool(): Pool {
     idleTimeoutMillis: IDLE_TIMEOUT_MS,
   });
   // An idle connection the server closes emits 'error'; unhandled, it would crash the container.
-  pool.on('error', (err) => logger.warn(`Pool idle client error: ${err.name}`));
+  pool.on('error', (err) => console.warn(`Pool idle client error: ${err.name}`));
   return pool;
 }

@@ -4,7 +4,6 @@
 import { DatabaseError } from 'pg';
 import { CONNECT_TIMEOUT_MS } from '../../../lib/runtime-constants';
 import { HttpError } from './http-error';
-import { logger } from './logger';
 
 // admin_shutdown, crash_shutdown, cannot_connect_now; class 08 is "connection exception".
 const CONNECTION_LOSS_SQLSTATES = new Set(['57P01', '57P02', '57P03']);
@@ -50,10 +49,10 @@ export async function withConnectionRetry<T>(work: () => Promise<T>, remainingMs
       throw err;
     }
     if (remainingMs() < RETRY_MIN_REMAINING_MS) {
-      logger.warn('Connection loss with no time left to retry');
+      console.warn('Connection loss with no time left to retry');
       throw err instanceof HttpError ? err : new HttpError('service_unavailable', err);
     }
-    logger.warn('Retrying once after connection loss');
+    console.warn('Retrying once after connection loss');
   }
   try {
     return await work();

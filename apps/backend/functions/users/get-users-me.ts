@@ -5,7 +5,6 @@ import type { User } from '@sublet-nu/shared/types';
 import { getPool } from '../../db/pool';
 import { withConnectionRetry } from '../helpers/typescript/connection-retry';
 import { errorResponse, HttpError, jsonResponse } from '../helpers/typescript/http-error';
-import { endRequestLog, startRequestLog } from '../helpers/typescript/logger';
 import { requireAccessToken } from '../helpers/typescript/require-access-token';
 import { resolveSession } from '../helpers/typescript/resolve-session';
 
@@ -34,15 +33,12 @@ export async function handler(
   event: APIGatewayProxyEventV2WithJWTAuthorizer,
   context: Context,
 ): Promise<APIGatewayProxyStructuredResultV2> {
-  startRequestLog(event, context);
   try {
     const claims = requireAccessToken(event);
     const pool = getPool();
     const user = await withConnectionRetry(async () => readOwnUser(pool, await resolveSession(pool, claims)), () => context.getRemainingTimeInMillis());
     return jsonResponse(200, user);
   } catch (err) {
-    return errorResponse(err);
-  } finally {
-    endRequestLog();
+    return errorResponse(err, event);
   }
 }

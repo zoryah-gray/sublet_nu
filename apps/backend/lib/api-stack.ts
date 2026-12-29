@@ -87,12 +87,11 @@ function createApiFunction(
       DB_PORT: dbInstance.dbInstanceEndpointPort,
       DB_USER: DB_IAM_USER,
       DB_NAME: DB_NAME,
-      POWERTOOLS_SERVICE_NAME: group.id,
-      POWERTOOLS_LOG_LEVEL: 'INFO',
-      // Events carry the access token's claims (email, name); never log them.
-      POWERTOOLS_LOGGER_LOG_EVENT: 'false',
     },
     logGroup,
+    // ADR 14: one JSON object per line, with the Lambda request id added by the runtime.
+    loggingFormat: lambda.LoggingFormat.JSON,
+    applicationLogLevelV2: lambda.ApplicationLogLevel.INFO,
     bundling: {
       target: 'node22',
       // Bundle the AWS SDK too (default is to use the runtime's copy) so the signer version is pinned by the lockfile.
