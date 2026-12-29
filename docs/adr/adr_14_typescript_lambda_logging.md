@@ -33,7 +33,9 @@ Decision:
      - JSON lines with the Lambda context, service name and custom keys, so CloudWatch Logs Insights can filter on fields.
      - Log levels set by environment variable; one place to reduce errors.
    - Cons
-     - A dependency to keep current. The `UsersFn` bundle grew by 82,110 bytes (1,222,176 to 1,304,286).
+     - A dependency to keep current. The `UsersFn` bundle grew by about 82 KB (1,222,176 to 1,304,213 bytes).
+     - Each line is about 525 bytes; the same message through `console.log` is about 125 with Lambda's prefix. A successful request writes none of them.
+     - About 3 ms more module load time, measured on a laptop; not measured on Lambda.
      - The replacer does not protect an Error passed as the first argument, so a convention test must forbid it.
      - Tests must set `POWERTOOLS_DEV=true` to see the output.
 2. **Plain `console.log`**

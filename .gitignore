@@ -58,7 +58,7 @@ packages/shared/dist/
 .DS_Store
 *.pem
 # Public Amazon RDS root CAs (not a secret); the Lambda layer needs it for sslmode=verify-full.
-!apps/backend/functions/layer/python/rds-global-bundle.pem
+!apps/backend/functions/helpers/python/rds-global-bundle.pem
 *.log
 Dockerfile.explained
 TODO.md

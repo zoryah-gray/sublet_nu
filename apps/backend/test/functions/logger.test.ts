@@ -2,6 +2,7 @@
 // alarm strings reach the line.
 
 import type { APIGatewayProxyEventV2WithJWTAuthorizer } from 'aws-lambda';
+import { runInNewContext } from 'vm';
 import { DatabaseError } from 'pg';
 import { getPool } from '../../db/pool';
 import { logger } from '../../functions/helpers/typescript/logger';
@@ -74,6 +75,14 @@ describe('shared logger', () => {
     expect(output).not.toContain(EMAIL);
     expect(output).not.toContain('detail');
     expect(output).not.toContain('stack');
+  });
+
+  it('reduces an Error from another realm, which fails instanceof', () => {
+    const foreign: unknown = runInNewContext(`Object.assign(new TypeError('${EMAIL}'), { code: 'E1' })`);
+    expect(foreign).not.toBeInstanceOf(Error);
+    logger.error('failed', { failure: foreign });
+    expect(lines.join('\n')).toContain('"code": "E1"');
+    expect(lines.join('\n')).not.toContain(EMAIL);
   });
 
   it('gives each request its own request id and Lambda context, and keeps nothing for the next', async () => {

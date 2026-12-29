@@ -9,16 +9,18 @@ import * as path from 'path';
 // Local test runs and Finder leave these in functions/; they must not ship.
 export const PACKAGING_JUNK = ['**/__pycache__', '**/*.pyc', '**/.DS_Store'];
 
-const LAYER_DIR = path.join(__dirname, '../functions/layer');
+// The layer zip must have python/ at its root (Lambda extracts it to /opt/python), so the asset is its parent.
+const LAYER_DIR = path.join(__dirname, '../functions/helpers');
 
 /**
- * A fresh copy of the utils layer (functions/layer/python). Each stack gets its own: importing another stack's layer ARN would block that stack from ever publishing a new version.
+ * A fresh copy of the utils layer (functions/helpers/python). Each stack gets its own: importing another stack's layer ARN would block that stack from ever publishing a new version.
  * Input: `scope` (Construct), `description` (string)
  * Returns: `lambda.LayerVersion`
  */
 export function utilsLayerCopy(scope: Construct, description: string): lambda.LayerVersion {
   return new lambda.LayerVersion(scope, 'UtilsLayer', {
-    code: lambda.Code.fromAsset(LAYER_DIR, { exclude: PACKAGING_JUNK }),
+    // Only python/ ships: the other folders under helpers/ belong to other runtimes.
+    code: lambda.Code.fromAsset(LAYER_DIR, { exclude: ['*', '!python', '!python/**', ...PACKAGING_JUNK] }),
     compatibleRuntimes: [lambda.Runtime.PYTHON_3_12],
     compatibleArchitectures: [lambda.Architecture.X86_64],
     description,

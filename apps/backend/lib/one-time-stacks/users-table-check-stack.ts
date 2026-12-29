@@ -22,7 +22,7 @@ import * as path from 'path';
 import { Construct } from 'constructs';
 import { DB_IAM_USER, DeployEnvironment } from '../auth-stack';
 import { DB_NAME } from '../data-stack';
-import { functionLogGroup } from '../lambda-helpers';
+import { functionLogGroup, PACKAGING_JUNK, utilsLayerCopy } from '../lambda-helpers';
 
 export interface UsersTableCheckStackProps extends cdk.StackProps {
   environment: DeployEnvironment;
@@ -31,8 +31,6 @@ export interface UsersTableCheckStackProps extends cdk.StackProps {
 }
 
 const CHECKS_DIR = path.join(__dirname, '../../functions/checks');
-const LAYER_DIR = path.join(__dirname, '../../functions/layer');
-const PACKAGING_JUNK = ['**/__pycache__', '**/*.pyc', '**/.DS_Store'];
 
 // Postgres role that owns users (lib/migration-stack.ts uses the same name).
 const DB_MIGRATOR_USER = 'migrator_role';
@@ -52,12 +50,7 @@ export class UsersTableCheckStack extends cdk.Stack {
 
     // Own copy of the Auth stack's utils layer (same source), so this stack doesn't
     // import an Auth export that would block Auth deploys while this stack exists.
-    const utilsLayer = new lambda.LayerVersion(this, 'UtilsLayer', {
-      code: lambda.Code.fromAsset(LAYER_DIR, { exclude: PACKAGING_JUNK }),
-      compatibleRuntimes: [lambda.Runtime.PYTHON_3_12],
-      compatibleArchitectures: [lambda.Architecture.X86_64],
-      description: 'SubletNU shared Python helpers (throwaway copy for UsersTableCheckStack)',
-    });
+    const utilsLayer = utilsLayerCopy(this, 'SubletNU shared Python helpers (throwaway copy for UsersTableCheckStack)');
 
     // Same bundling as ProvisionUserFn: psycopg2-binary isn't in the utils layer.
     const code = lambda.Code.fromAsset(CHECKS_DIR, {

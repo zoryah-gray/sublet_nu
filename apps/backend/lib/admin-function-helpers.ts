@@ -16,7 +16,7 @@ export const MIGRATION_FUNCTIONS_RUNTIME = lambda.Runtime.NODEJS_24_X;
 const FUNCTION_DIR = path.join(__dirname, '../db/admin');
 const MIGRATIONS_DIR = path.join(__dirname, '../db/migrations');
 // The public RDS CA bundle the Python layer also uses for verify-full.
-const CA_BUNDLE = path.join(__dirname, '../functions/layer/python/rds-global-bundle.pem');
+const CA_BUNDLE = path.join(__dirname, '../functions/helpers/python/rds-global-bundle.pem');
 
 const SHARED_FILES = ['package.json', 'package-lock.json', 'db-connection.mjs'];
 

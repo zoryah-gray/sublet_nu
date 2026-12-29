@@ -1,3 +1,5 @@
+import { readdirSync } from 'fs';
+import * as path from 'path';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { AuthStack, type DeployEnvironment } from '../lib/auth-stack';
 import { DataStack } from '../lib/data-stack';
@@ -62,5 +64,18 @@ describe('Cognito attribute permissions', () => {
     template.hasResourceProperties('AWS::Cognito::UserPool', {
       Schema: Match.arrayWith([Match.objectLike({ Name: 'email', Mutable: true })]),
     });
+  });
+});
+
+describe('utils layer', () => {
+  it('holds only python/, so /opt/python resolves and no other helper ships', () => {
+    const app = testApp();
+    const data = new DataStack(app, 'Data', { env: TEST_ENV });
+    new AuthStack(app, 'Auth', { env: TEST_ENV, environment: 'dev', vpc: data.vpc, dbInstance: data.dbInstance });
+    const assembly = app.synth();
+    const [layer] = Object.values(Template.fromJSON(assembly.getStackByName('Auth').template).findResources('AWS::Lambda::LayerVersion'));
+    const asset = path.join(assembly.directory, `asset.${layer.Properties.Content.S3Key.replace('.zip', '')}`);
+    expect(readdirSync(asset)).toEqual(['python']);
+    expect(readdirSync(path.join(asset, 'python')).sort()).toEqual(['rds-global-bundle.pem', 'utils.py']);
   });
 });

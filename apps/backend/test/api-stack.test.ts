@@ -1,6 +1,5 @@
 import { Match, Template } from 'aws-cdk-lib/assertions';
-import { API_ROUTE_GROUPS } from '../lib/api-routes';
-import { ApiStack, REQUIRED_ACCESS_SCOPE } from '../lib/api-stack';
+import { API_ROUTE_GROUPS, ApiStack, REQUIRED_ACCESS_SCOPE } from '../lib/api-stack';
 import { DB_CONNECTIONS_ALARM } from '../lib/monitoring-stack';
 import { CONNECT_TIMEOUT_MS, USERS_FN_RESERVED_CONCURRENCY } from '../lib/runtime-constants';
 import { STATEMENT_TIMEOUT_MS } from '../functions/helpers/typescript/connection-retry';

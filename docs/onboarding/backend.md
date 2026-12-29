@@ -48,7 +48,7 @@ Runtimes are Python 3.12 for `.py`, Node.js 22 for `UsersFn` and Node.js 24 for 
 
 ## API routes
 
-The API is a table of route groups in [api-routes.ts](../../apps/backend/lib/api-routes.ts). Each group is one Lambda, built by `createApiFunction`.
+The API is a table of route groups in `API_ROUTE_GROUPS` in [api-stack.ts](../../apps/backend/lib/api-stack.ts). Each group is one Lambda, built by `createApiFunction` in the same file.
 
 | Group | Route | Handler | Reserved concurrency |
 |---|---|---|---|
@@ -71,7 +71,7 @@ To add a route:
 
 ## Shared code
 
-TypeScript code shared by handlers is in [functions/helpers/typescript](../../apps/backend/functions/helpers/typescript/):
+Shared handler code is in [functions/helpers](../../apps/backend/functions/helpers/), split by language. TypeScript code shared by handlers is in [functions/helpers/typescript](../../apps/backend/functions/helpers/typescript/):
 
 | File | Holds |
 |---|---|
@@ -86,7 +86,7 @@ Other shared code is here:
 | Path | Holds |
 |---|---|
 | [db/pool.ts](../../apps/backend/db/pool.ts) | The one Postgres pool (`max: 1`), IAM login, TLS check. IAM is AWS Identity and Access Management; TLS is Transport Layer Security |
-| [functions/layer/python/utils.py](../../apps/backend/functions/layer/python/utils.py) | Python layer: database connection, IAM token, RDS certificate bundle |
+| [functions/helpers/python/utils.py](../../apps/backend/functions/helpers/python/utils.py) | Python layer: database connection, IAM token, RDS certificate bundle |
 | [lib/runtime-constants.ts](../../apps/backend/lib/runtime-constants.ts) | Values used by both CDK and Lambda code: alarm strings, reserved concurrency, connect timeout |
 | [lib/lambda-helpers.ts](../../apps/backend/lib/lambda-helpers.ts) | Log groups with retention, Python bundling, layer copies |
 | [packages/shared/src](../../packages/shared/src/) | Types and helpers shared with the frontend, including `avatarInitials` |
@@ -250,7 +250,7 @@ The table lists each control and where it is.
 | Database TLS `verify-full` with the RDS certificate bundle | `utils.get_db_connection`, `db/pool.ts` |
 | The certificate bundle is committed despite the `*.pem` ignore rule | `.gitignore` |
 | No database error text in Python logs; only `pgcode` and constraint name | `post_confirmation.py` |
-| TypeScript logs reduce every Error to name and code; event logging is off | `logger.ts`, `api-routes.ts` |
+| TypeScript logs reduce every Error to name and code; event logging is off | `logger.ts`, `api-stack.ts` |
 | Migration and bootstrap logs hold names and `pgcode` only, and a failure throws a fresh error | `db/admin/` |
 | Separate database roles, each scoped by `rds-db:connect` | CDK stacks |
 | The migration runner cannot read the master secret (no `secretsmanager:*`) | `migration-stack.ts` |

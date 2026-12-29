@@ -12,7 +12,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Construct } from 'constructs';
 import { DB_NAME } from './data-stack';
-import { functionLogGroup, PACKAGING_JUNK } from './lambda-helpers';
+import { functionLogGroup, PACKAGING_JUNK, utilsLayerCopy } from './lambda-helpers';
 
 export type DeployEnvironment = 'dev' | 'prod';
 
@@ -87,13 +87,7 @@ export class AuthStack extends cdk.Stack {
 
     cdk.Tags.of(this).add('Project', 'SubletNU');
 
-    this.utilsLayer = new lambda.LayerVersion(this, 'UtilsLayer', {
-      // The directory containing python/, so Lambda extracts it to /opt/python.
-      code: lambda.Code.fromAsset(path.join(__dirname, '../functions/layer'), { exclude: PACKAGING_JUNK }),
-      compatibleRuntimes: [lambda.Runtime.PYTHON_3_12],
-      compatibleArchitectures: [lambda.Architecture.X86_64],
-      description: 'SubletNU shared Python helpers (DB connection, derived fields)',
-    });
+    this.utilsLayer = utilsLayerCopy(this, 'SubletNU shared Python helpers (DB connection, derived fields)');
 
     const authDir = path.join(__dirname, '../functions/auth');
 
