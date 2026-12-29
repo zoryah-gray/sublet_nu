@@ -178,7 +178,7 @@ Follow these steps (a fuller walkthrough lives outside this repository):
 
 ## Reconcile users
 
-`scripts/reconcile-users.sh dev` lists Cognito users with no `users` row, and the reverse, by `sub` only. CI runs it monthly. Its header documents `--check-conflict` for the account-conflict alarm.
+`scripts/reconcile-users.sh dev` lists Cognito users with no `users` row, and the reverse, by `sub` only. CI runs it monthly. Its header documents `--check-conflict` for account conflicts.
 
 ## Rotate the live-test token
 

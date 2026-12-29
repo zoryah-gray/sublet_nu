@@ -28,17 +28,17 @@ export function utilsLayerCopy(scope: Construct, description: string): lambda.La
 }
 
 /**
- * Lambda code for one Python handler plus its directory's requirements.txt (psycopg2-binary isn't in the utils layer). Bundles with local pip when possible, else in the Lambda Python 3.12 image.
- * Input: `functionDir` (string, absolute), `handlerFile` (string)
+ * Lambda code for a directory's Python handlers plus its requirements.txt (psycopg2-binary isn't in the utils layer). Bundles with local pip when possible, else in the Lambda Python 3.12 image.
+ * Input: `functionDir` (string, absolute), `handlerFiles` (string[]), `exclude` (string[], source files that don't affect the asset)
  * Returns: `lambda.Code`
  */
-export function pythonFunctionCode(functionDir: string, handlerFile: string): lambda.Code {
+export function pythonFunctionCode(functionDir: string, handlerFiles: string[], exclude: string[] = []): lambda.Code {
   return lambda.Code.fromAsset(functionDir, {
-    exclude: PACKAGING_JUNK,
+    exclude: [...exclude, ...PACKAGING_JUNK],
     bundling: {
       image: lambda.Runtime.PYTHON_3_12.bundlingImage,
       platform: 'linux/amd64',
-      command: ['bash', '-c', `pip install -r requirements.txt -t /asset-output && cp ${handlerFile} /asset-output`],
+      command: ['bash', '-c', `pip install -r requirements.txt -t /asset-output && cp ${handlerFiles.join(' ')} /asset-output`],
       local: {
         tryBundle(outputDir: string): boolean {
           try {
@@ -47,7 +47,7 @@ export function pythonFunctionCode(functionDir: string, handlerFile: string): la
                 '--implementation cp --python-version 3.12 --only-binary=:all: --no-cache-dir --quiet',
               { cwd: functionDir, stdio: 'inherit' },
             );
-            fs.copyFileSync(path.join(functionDir, handlerFile), path.join(outputDir, handlerFile));
+            for (const file of handlerFiles) fs.copyFileSync(path.join(functionDir, file), path.join(outputDir, file));
             return true;
           } catch {
             return false;

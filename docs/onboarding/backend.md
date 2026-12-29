@@ -100,7 +100,7 @@ The database files are:
 | [db/erd.md](../../apps/backend/db/erd.md)              | Entity diagram                                            |
 | [db/repositories](../../apps/backend/db/repositories/) | Sublet search and campus checks. No Lambda calls them yet |
 | [db/admin](../../apps/backend/db/admin/)               | Node Lambdas that migrate and set up roles                |
-| [db/seeds](../../apps/backend/db/seeds/)               | Local seed data                                           |
+| [db/seeds](../../apps/backend/db/seeds/)               | Local seed data for testing.                              |
 
 The tables are `campuses`, `campus_coordinate_bounds`, `users`, `sublets`, `sublet_images`, `sublet_videos`, `academic_calendar`, `favorites`, `match_requests`, `message_threads`, `messages`, `message_media`, `thread_read_state` and `notifications`.
 
@@ -216,32 +216,6 @@ Access and ID tokens last 1 hour. The refresh token lasts 5 days. The `dev`-only
 ### Environment variables
 
 `UsersFn` gets `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_NAME`, `POWERTOOLS_SERVICE_NAME` (the group name), `POWERTOOLS_LOG_LEVEL` (`INFO`) and `POWERTOOLS_LOGGER_LOG_EVENT` (`false`). CDK needs `environment` (`dev` or `prod`) and `alertEmail`; neither has a default.
-
-## Security controls
-
-The table lists each control and where it is.
-
-| Control                                                                                                                                 | Where                                     |
-| --------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| Database TLS `verify-full` with the RDS certificate bundle                                                                              | `utils.get_db_connection`, `db/pool.ts`   |
-| The certificate bundle is committed despite the `*.pem` ignore rule                                                                     | `.gitignore`                              |
-| No database error text in Python logs; only `pgcode` and constraint name                                                                | `post_confirmation.py`                    |
-| TypeScript logs reduce every Error to name and code; event logging is off                                                               | `logger.ts`, `api-stack.ts`               |
-| Migration and bootstrap logs hold names and `pgcode` only, and a failure throws a fresh error                                           | `db/admin/`                               |
-| Separate database roles, each scoped by `rds-db:connect`                                                                                | CDK stacks                                |
-| The migration runner cannot read the master secret (no `secretsmanager:*`)                                                              | `migration-stack.ts`                      |
-| The migration runner has no event source; a manual invoke through the `DbMigrationRunnerInvoker` role runs it, and the event is ignored | `migration-stack.ts`                      |
-| App client allows only `ALLOW_REFRESH_TOKEN_AUTH`                                                                                       | `auth-stack.ts`                           |
-| Token revocation on; user-existence errors hidden; no account recovery                                                                  | `auth-stack.ts`                           |
-| User pool deletion protection in `prod`                                                                                                 | `auth-stack.ts`                           |
-| Only this user pool can invoke the triggers                                                                                             | CDK-generated `AWS::Lambda::Permission`   |
-| JWT authorizer on the whole API, then `requireAccessToken` in every handler                                                             | `api-stack.ts`, `require-access-token.ts` |
-| The caller is the token, never a request field                                                                                          | `resolve-session.ts`                      |
-| API responses are `no-store` and carry a short code only                                                                                | `http-error.ts`                           |
-| No local junk (`__pycache__`, `*.pyc`, `.DS_Store`) in Lambda zips                                                                      | `lambda-helpers.ts`, `auth-stack.ts`      |
-| Region pinned to `us-east-2`; `cdk.context.json` is committed                                                                           | `bin/backend.ts`                          |
-
-Known and accepted: `npm audit --omit=dev` lists `minimatch` and `brace-expansion` bundled in `aws-cdk-lib`. They run only at synth time on a developer or CI machine, and there is no upstream fix yet.
 
 ## Tests
 

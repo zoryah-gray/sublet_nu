@@ -7,12 +7,10 @@ import * as logs from 'aws-cdk-lib/aws-logs';
 import * as rds from 'aws-cdk-lib/aws-rds';
 import * as secretsmanager from 'aws-cdk-lib/aws-secretsmanager';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
-import { execSync } from 'child_process';
-import * as fs from 'fs';
 import * as path from 'path';
 import { Construct } from 'constructs';
 import { DB_NAME } from './data-stack';
-import { functionLogGroup, PACKAGING_JUNK, utilsLayerCopy } from './lambda-helpers';
+import { functionLogGroup, pythonFunctionCode, utilsLayerCopy } from './lambda-helpers';
 
 export type DeployEnvironment = 'dev' | 'prod';
 
@@ -101,31 +99,8 @@ export class AuthStack extends cdk.Stack {
       exclude: ['*', '!pre_token_generation.py'],
     });
 
-    // Bundled with requirements.txt (psycopg2-binary). Local pip with --platform
-    // fetches Lambda's x86_64 manylinux wheels without Docker; Docker is the fallback.
-    const provisionUserCode = lambda.Code.fromAsset(authDir, {
-      exclude: ['pre_sign_up.py', 'pre_token_generation.py', ...PACKAGING_JUNK],
-      bundling: {
-        image: lambda.Runtime.PYTHON_3_12.bundlingImage,
-        platform: 'linux/amd64',
-        command: ['bash', '-c', 'pip install -r requirements.txt -t /asset-output && cp post_confirmation.py /asset-output'],
-        local: {
-          tryBundle(outputDir: string): boolean {
-            try {
-              execSync(
-                `python3 -m pip install -r requirements.txt -t "${outputDir}" --platform manylinux2014_x86_64 ` +
-                  '--implementation cp --python-version 3.12 --only-binary=:all: --no-cache-dir --quiet',
-                { cwd: authDir, stdio: 'inherit' },
-              );
-              fs.copyFileSync(path.join(authDir, 'post_confirmation.py'), path.join(outputDir, 'post_confirmation.py'));
-              return true;
-            } catch {
-              return false;
-            }
-          },
-        },
-      },
-    });
+    // The other two handlers live in the same folder and must not change this function's asset.
+    const provisionUserCode = pythonFunctionCode(authDir, ['post_confirmation.py'], ['pre_sign_up.py', 'pre_token_generation.py']);
 
     const authDomainFn = new lambda.Function(this, 'AuthDomainFn', {
       runtime: lambda.Runtime.PYTHON_3_12,

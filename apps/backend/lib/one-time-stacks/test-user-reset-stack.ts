@@ -11,13 +11,11 @@ import * as ec2 from 'aws-cdk-lib/aws-ec2';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
 import * as rds from 'aws-cdk-lib/aws-rds';
-import { execSync } from 'child_process';
-import * as fs from 'fs';
 import * as path from 'path';
 import { Construct } from 'constructs';
 import type { DeployEnvironment } from '../auth-stack';
 import { DB_NAME } from '../data-stack';
-import { functionLogGroup, PACKAGING_JUNK, utilsLayerCopy } from '../lambda-helpers';
+import { functionLogGroup, pythonFunctionCode, utilsLayerCopy } from '../lambda-helpers';
 
 export interface TestUserResetStackProps extends cdk.StackProps {
   environment: DeployEnvironment;
@@ -45,30 +43,7 @@ export class TestUserResetStack extends cdk.Stack {
 
     const utilsLayer = utilsLayerCopy(this, 'SubletNU shared Python helpers (throwaway copy for TestUserResetStack)');
 
-    // Same bundling as ProvisionUserFn: psycopg2-binary isn't in the utils layer.
-    const code = lambda.Code.fromAsset(CHECKS_DIR, {
-      exclude: PACKAGING_JUNK,
-      bundling: {
-        image: lambda.Runtime.PYTHON_3_12.bundlingImage,
-        platform: 'linux/amd64',
-        command: ['bash', '-c', `pip install -r requirements.txt -t /asset-output && cp ${HANDLER_FILE} /asset-output`],
-        local: {
-          tryBundle(outputDir: string): boolean {
-            try {
-              execSync(
-                `python3 -m pip install -r requirements.txt -t "${outputDir}" --platform manylinux2014_x86_64 ` +
-                  '--implementation cp --python-version 3.12 --only-binary=:all: --no-cache-dir --quiet',
-                { cwd: CHECKS_DIR, stdio: 'inherit' },
-              );
-              fs.copyFileSync(path.join(CHECKS_DIR, HANDLER_FILE), path.join(outputDir, HANDLER_FILE));
-              return true;
-            } catch {
-              return false;
-            }
-          },
-        },
-      },
-    });
+    const code = pythonFunctionCode(CHECKS_DIR, [HANDLER_FILE]);
 
     const deleteFn = new lambda.Function(this, 'UsersDeleteOneFn', {
       runtime: lambda.Runtime.PYTHON_3_12,
