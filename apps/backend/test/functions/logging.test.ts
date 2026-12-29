@@ -144,9 +144,23 @@ function request(claims: Record<string, string> = { ...CLAIMS, token_use: 'acces
   return handler(event as unknown as APIGatewayProxyEventV2WithJWTAuthorizer, lambdaContext());
 }
 
-/** Makes every query fail with the same error. */
+/**
+ * Makes every query fail with the same error.
+ * Input: `error` (Error)
+ * Returns: `void`
+ */
 function failQueries(error: Error): void {
   (getPool as jest.Mock).mockReturnValue({ query: () => Promise.reject(error) });
+}
+
+/**
+ * A user with no row yet whose ensure_user call fails: the lookup finds nothing, everything after it rejects.
+ * Input: `error` (Error)
+ * Returns: `void`
+ */
+function failProvisioning(error: Error): void {
+  const query = (sql: string) => (sql.includes('cognito_sub = $1') ? Promise.resolve({ rows: [] }) : Promise.reject(error));
+  (getPool as jest.Mock).mockReturnValue({ query });
 }
 
 /**
@@ -243,9 +257,16 @@ describe('log output', () => {
   it.each([
     [EMAIL_CONFLICT_LOG, postgresError('23505', 'users_email_key')],
     [PROVISIONING_DB_ERROR_LOG, postgresError('42501')],
-  ])('writes the alarm text "%s"', async (text, error) => {
-    failQueries(error);
+  ])('writes the alarm text "%s" when ensure_user fails', async (text, error) => {
+    failProvisioning(error);
     await request();
     expect(lines.join('\n')).toContain(text);
+  });
+
+  it('keeps the provisioning alarm text out of a failed read', async () => {
+    failQueries(postgresError('57014'));
+    await request();
+    expect(lines.join('\n')).toContain('Session query failed');
+    expect(lines.join('\n')).not.toContain(PROVISIONING_DB_ERROR_LOG);
   });
 });

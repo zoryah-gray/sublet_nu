@@ -65,7 +65,11 @@ export class MonitoringStack extends cdk.Stack {
       return new cloudwatch.Metric({ namespace: METRIC_NAMESPACE, metricName, statistic: 'Sum', period: FIVE_MINUTES });
     };
 
-    // For a string that ProvisionUserFn and every API route group log: a filter on each group, all feeding one metric.
+    /**
+     * For a string that ProvisionUserFn and every API route group log: a filter on each group, all feeding one metric.
+     * Input: `name` (string, the filter id stem), `metricName` (string), `text` (string)
+     * Returns: `cloudwatch.IMetric`
+     */
     const provisioningLogCount = (name: string, metricName: string, text: string): cloudwatch.IMetric => {
       for (const [groupId, logGroup] of Object.entries(apiLogGroups)) {
         // The users filters have no suffix: a changed ID would replace a deployed filter.
