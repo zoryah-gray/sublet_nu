@@ -134,7 +134,7 @@ RDS is not reachable from a laptop or CI, so roles and schema go in through Lamb
 3. **Migrate:** follow [Run a migration](#run-a-migration).
 4. Sign-up works only after these steps, because `ProvisionUserFn` logs in as `app_user`.
 
-Destroy a one-time stack before you remove it from `bin/backend.ts`, and destroy it right after use: it can read the master secret, and its endpoint bills by the hour.
+Destroy a one-time stack before you remove it from `bin/backend.ts`, and destroy it right after use: it can read the master secret.
 
 ## Migrations on RDS
 

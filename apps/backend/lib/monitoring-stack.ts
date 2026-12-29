@@ -65,6 +65,15 @@ export class MonitoringStack extends cdk.Stack {
       return new cloudwatch.Metric({ namespace: METRIC_NAMESPACE, metricName, statistic: 'Sum', period: FIVE_MINUTES });
     };
 
+    // For a string that ProvisionUserFn and every API route group log: a filter on each group, all feeding one metric.
+    const provisioningLogCount = (name: string, metricName: string, text: string): cloudwatch.IMetric => {
+      for (const [groupId, logGroup] of Object.entries(apiLogGroups)) {
+        // The users filters have no suffix: a changed ID would replace a deployed filter.
+        logCount(`Api${name}Filter${groupId === 'users' ? '' : `-${groupId}`}`, metricName, text, logGroup);
+      }
+      return logCount(`${name}Filter`, metricName, text);
+    };
+
     alarm('DbConnectionsHigh', {
       alarmDescription: `RDS connections above ${DB_CONNECTIONS_ALARM}, near the t4g.micro limit.`,
       metric: dbInstance.metricDatabaseConnections({ statistic: 'Maximum', period: FIVE_MINUTES }),
@@ -125,8 +134,8 @@ export class MonitoringStack extends cdk.Stack {
     });
 
     alarm('ProvisioningDbError', {
-      alarmDescription: 'ProvisionUserFn logged a database error. Run scripts/reconcile-users.sh.',
-      metric: logCount('ProvisioningDbErrorFilter', 'ProvisioningDbErrors', PROVISIONING_DB_ERROR_LOG),
+      alarmDescription: 'ProvisionUserFn or the API logged a provisioning database error. Run scripts/reconcile-users.sh.',
+      metric: provisioningLogCount('ProvisioningDbError', 'ProvisioningDbErrors', PROVISIONING_DB_ERROR_LOG),
       threshold: 0,
       comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
       evaluationPeriods: 1,
@@ -134,15 +143,7 @@ export class MonitoringStack extends cdk.Stack {
 
     alarm('AccountEmailConflict', {
       alarmDescription: 'A sign-up hit users_email_key: the email belongs to another Cognito sub (ADR 10).',
-      // The trigger and every API route group log the same string; all the filters feed this one metric.
-      metric: (() => {
-        for (const [groupId, logGroup] of Object.entries(apiLogGroups)) {
-          // The users filter keeps the ID it was deployed with; a new ID would replace it.
-          const filterId = groupId === 'users' ? 'ApiEmailConflictFilter' : `ApiEmailConflictFilter-${groupId}`;
-          logCount(filterId, 'AccountEmailConflicts', EMAIL_CONFLICT_LOG, logGroup);
-        }
-        return logCount('EmailConflictFilter', 'AccountEmailConflicts', EMAIL_CONFLICT_LOG);
-      })(),
+      metric: provisioningLogCount('EmailConflict', 'AccountEmailConflicts', EMAIL_CONFLICT_LOG),
       threshold: 0,
       comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
       evaluationPeriods: 1,

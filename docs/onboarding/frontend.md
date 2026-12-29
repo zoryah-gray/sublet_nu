@@ -1,6 +1,6 @@
 # Frontend reference
 
-This page lists the routes, components, session code and tests in `apps/frontend/`. It holds no setup steps (see [Getting started](../../README.md#getting-started)) and few reasons (see [design decisions](design-decisions.md#frontend)). It is for engineers who know TypeScript and are new to this project.
+This page lists the routes, components, session code and tests in `apps/frontend/`. It holds no setup steps (see [Getting started](../../README.md#getting-started)) and few reasons (see [design decisions](design-decisions.md#frontend)).
 
 The frontend uses Next.js 16.4.6 (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui and Vitest, hosted on Vercel ([ADR 4](../adr/adr_4_revisiting_architecture.md)). Next.js 16 differs from older versions. Read `node_modules/next/dist/docs/` before you use an API; for example, `middleware.ts` is now `proxy.ts`.
 
@@ -17,16 +17,16 @@ The state of the app is:
 
 Pages are under `app/(all_pages)/`:
 
-| URL | Folder | Session |
-|---|---|---|
-| `/` | `app/page.tsx` | Public |
-| `/login` | `(all_pages)/login/` | Public |
-| `/signup` | Redirects to `/login` in `next.config.ts` | Public |
-| `/browse` | `(logged_in)/browse/` | Required |
-| `/sublet/[id]` | `(logged_in)/sublet/[id]/` | Required |
-| `/profile/[userId]` | `(logged_in)/profile/[userId]/` | Required |
-| `/dashboard`, `/favorites`, `/messages`, `/requests`, `/settings` | `(logged_in)/(_dashboard)/` | Required |
-| `/listings`, `/listings/new`, `/listings/[id]/edit` | `(logged_in)/(_dashboard)/listings/` | Required |
+| URL                                                               | Folder                                    | Session  |
+| ----------------------------------------------------------------- | ----------------------------------------- | -------- |
+| `/`                                                               | `app/page.tsx`                            | Public   |
+| `/login`                                                          | `(all_pages)/login/`                      | Public   |
+| `/signup`                                                         | Redirects to `/login` in `next.config.ts` | Public   |
+| `/browse`                                                         | `(logged_in)/browse/`                     | Required |
+| `/sublet/[id]`                                                    | `(logged_in)/sublet/[id]/`                | Required |
+| `/profile/[userId]`                                               | `(logged_in)/profile/[userId]/`           | Required |
+| `/dashboard`, `/favorites`, `/messages`, `/requests`, `/settings` | `(logged_in)/(_dashboard)/`               | Required |
+| `/listings`, `/listings/new`, `/listings/[id]/edit`               | `(logged_in)/(_dashboard)/listings/`      | Required |
 
 The route handlers are under `app/api/auth/`: `login`, `callback/cognito` and `logout`.
 
@@ -34,16 +34,16 @@ The route handlers are under `app/api/auth/`: `login`, `callback/cognito` and `l
 
 The main folders are:
 
-| Path | Holds |
-|---|---|
-| `app/components/` | Client components and UI pieces: `dashboard`, `listings`, `login_signup`, `map`, `match`, `messages`, `modals`, `requests`, `sublet`, `ui`, plus single files such as `navbar.tsx` |
-| `components/ui/` | shadcn/ui and map components |
-| `app/context/notifications.tsx` | Notification bell state |
-| `app/actions/` | Server Actions |
-| `app/lib/definitions.ts` | Frontend-only style maps, labels and form shapes |
-| `app/lib/utils.ts`, `app/lib/academic-terms.ts` | Shared utilities |
-| `app/lib/util-address.ts` | Address privacy helpers |
-| `packages/shared` | Types and constants, imported by subpath such as `@sublet-nu/shared/types` |
+| Path                                            | Holds                                                                                                                                                                              |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `app/components/`                               | Client components and UI pieces: `dashboard`, `listings`, `login_signup`, `map`, `match`, `messages`, `modals`, `requests`, `sublet`, `ui`, plus single files such as `navbar.tsx` |
+| `components/ui/`                                | shadcn/ui and map components                                                                                                                                                       |
+| `app/context/notifications.tsx`                 | Notification bell state                                                                                                                                                            |
+| `app/actions/`                                  | Server Actions                                                                                                                                                                     |
+| `app/lib/definitions.ts`                        | Frontend-only style maps, labels and form shapes                                                                                                                                   |
+| `app/lib/utils.ts`, `app/lib/academic-terms.ts` | Shared utilities                                                                                                                                                                   |
+| `app/lib/util-address.ts`                       | Address privacy helpers                                                                                                                                                            |
+| `packages/shared`                               | Types and constants, imported by subpath such as `@sublet-nu/shared/types`                                                                                                         |
 
 Rules: server components by default, small `'use client'` islands, and never pass another student's exact address to a client component (use `toPublicSublet`).
 
@@ -51,14 +51,14 @@ Rules: server components by default, small `'use client'` islands, and never pas
 
 The session files are:
 
-| Path | Holds |
-|---|---|
-| [proxy.ts](../../apps/frontend/proxy.ts) | Session gate before every matched request |
-| `app/lib/auth/session.ts` | The gate's logic: proceed, refresh or redirect |
-| `app/lib/auth/tokens.ts` | Token verification |
-| `app/lib/auth/cookies.ts` | Cookie names, options and size limits |
-| `app/lib/auth/cognito.ts`, `pkce.ts`, `config.ts`, `login-errors.ts` | Cognito calls, PKCE, settings, error codes |
-| `app/lib/dal.ts` | `verifySession`, `requireSession`, `getSessionUser` (server only) |
+| Path                                                                 | Holds                                                             |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| [proxy.ts](../../apps/frontend/proxy.ts)                             | Session gate before every matched request                         |
+| `app/lib/auth/session.ts`                                            | The gate's logic: proceed, refresh or redirect                    |
+| `app/lib/auth/tokens.ts`                                             | Token verification                                                |
+| `app/lib/auth/cookies.ts`                                            | Cookie names, options and size limits                             |
+| `app/lib/auth/cognito.ts`, `pkce.ts`, `config.ts`, `login-errors.ts` | Cognito calls, PKCE, settings, error codes                        |
+| `app/lib/dal.ts`                                                     | `verifySession`, `requireSession`, `getSessionUser` (server only) |
 
 PKCE is Proof Key for Code Exchange. The sign-in sequence from the browser's side is:
 
@@ -104,11 +104,11 @@ The app reads `COGNITO_DOMAIN`, `COGNITO_CLIENT_ID`, `COGNITO_USER_POOL_ID`, `CO
 
 The frontend tests are:
 
-| Path | Covers |
-|---|---|
-| `__tests__/auth/auth-tokens.test.ts` | Proxy branches, protected list, matcher, token pinning, data access functions, the Server Action, cookie size, no-store |
-| `__tests__/auth/login-logout.test.ts` | Login, callback (redirect, state, PKCE, nonce) and logout |
-| `__tests__/*.test.ts(x)` | Components, pages and utilities |
-| `e2e/auth.spec.ts` | Route guards in a browser (Playwright) |
+| Path                                  | Covers                                                                                                                  |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `__tests__/auth/auth-tokens.test.ts`  | Proxy branches, protected list, matcher, token pinning, data access functions, the Server Action, cookie size, no-store |
+| `__tests__/auth/login-logout.test.ts` | Login, callback (redirect, state, PKCE, nonce) and logout                                                               |
+| `__tests__/*.test.ts(x)`              | Components, pages and utilities                                                                                         |
+| `e2e/auth.spec.ts`                    | Route guards in a browser (Playwright)                                                                                  |
 
 Playwright 1.64 has no Chromium build for macOS 13.

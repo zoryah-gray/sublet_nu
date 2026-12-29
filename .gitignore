@@ -19,6 +19,7 @@ node_modules/
 
 # testing
 apps/frontend/coverage
+docs/reports/*
 
 # next.js
 apps/frontend/.next/

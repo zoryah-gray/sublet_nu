@@ -20,7 +20,7 @@ API and business logic are TypeScript, while Cognito triggers and identity tooli
 
 ### No NAT gateway and no RDS Proxy
 
-A network address translation (NAT) gateway costs about $33 a month, and the VPC Lambdas talk only to the database. RDS Proxy costs about $11 a month or more for pooling that current volume does not need. Revisit near the connection limit of `db.t4g.micro`, about 80.
+The VPC Lambdas talk only to the database, so they need no route out through a network address translation (NAT) gateway. Current volume does not need the connection pooling that RDS Proxy gives. Revisit as database connections grow.
 
 ## API
 
@@ -40,7 +40,7 @@ The authorizer's audience check accepts ID tokens too, so the required `openid` 
 
 ### One connection per environment
 
-The pool has `max: 1`, so reserved concurrency is also the most connections a group can hold. Raising either without redoing the budget fails only under real load.
+The pool has `max: 1`, so reserved concurrency is also the most connections a group can hold. Raising either without rechecking the database connection limit fails only under real load.
 
 ### Powertools Logger
 
@@ -76,7 +76,7 @@ Cognito requires attributes mapped from Google to be changeable, or later sign-i
 
 ### Account conflicts are refused, not linked
 
-A second identity with an existing email gets an error and an alarm. See [ADR 10](../adr/adr_10_account_conflict_policy.md).
+A second identity with an existing email gets an error. See [ADR 10](../adr/adr_10_account_conflict_policy.md).
 
 ## Infrastructure
 
@@ -88,7 +88,7 @@ An app bug cannot change the schema, and routine migrations never touch the mast
 
 ### Temporary bootstrap stacks
 
-Reading the master secret needs a paid endpoint and a Lambda that can log in as master. Both exist only for the minutes the job takes. The bootstrap also creates PostGIS, because that needs `rds_superuser`.
+Reading the master secret needs an extra endpoint and a Lambda that can log in as master. Both exist only for the minutes the job takes. The bootstrap also creates PostGIS, because that needs `rds_superuser`.
 
 ### An invoke-only migration runner
 
