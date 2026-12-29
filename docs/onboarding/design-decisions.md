@@ -44,7 +44,7 @@ The pool has `max: 1`, so reserved concurrency is also the most connections a gr
 
 ### Logging
 
-The TypeScript Lambdas write to `console` in Lambda's JSON log format, with no logging library. [ADR 14](../adr/adr_14_typescript_lambda_logging.md) compares this with Powertools Logger and says when to reconsider.
+The TypeScript Lambdas write to `console` in Lambda's JSON log format, with no logging library. They do so through one function, `log()`, which prints only listed messages and fields, so adding something to the logs is a visible change to those lists. [ADR 14](../adr/adr_14_typescript_lambda_logging.md) compares this with Powertools Logger and says when to reconsider.
 
 ## Database and users
 

@@ -107,7 +107,7 @@ describe('resolveSession', () => {
     expect(rows).toHaveLength(1);
     expect(id).toBe(rows[0].id);
     expect(rows[0].full_name).toBe('Ada Gray');
-    expect(logLines.join('\n')).toContain(`user-provisioned-by-api sub=${claims.sub}`);
+    expect(logLines.join('\n')).toContain(`"message":"user-provisioned-by-api","sub":"${claims.sub}"`);
   });
 
   it('two concurrent first requests for one sub both succeed with the same row', async () => {
@@ -148,7 +148,7 @@ describe('resolveSession', () => {
     expect(await resolveOutcome(recording().db, claims)).toBe('account_conflict');
     const logged = logLines.join('\n');
     expect(logged).toContain(EMAIL_CONFLICT_LOG);
-    expect(logged).toContain(`conflicting_sub=${ownerSub} old_row_deleted=false`);
+    expect(logged).toContain(`"conflicting_sub":"${ownerSub}","old_row_deleted":false`);
     expect(logged).not.toContain(claims.email);
     expect(logged).not.toContain(claims.email.split('@')[0]);
     expect(logged).not.toContain('Ada Gray');
@@ -160,7 +160,7 @@ describe('resolveSession', () => {
     const ownerSub = randomUUID();
     await insertUser(ownerSub, claims.email, true);
     expect(await resolveOutcome(recording().db, claims)).toBe('account_conflict');
-    expect(logLines.join('\n')).toContain(`conflicting_sub=${ownerSub} old_row_deleted=true`);
+    expect(logLines.join('\n')).toContain(`"conflicting_sub":"${ownerSub}","old_row_deleted":true`);
   });
 
   it('an email on a domain with no campus: 403, nothing written', async () => {

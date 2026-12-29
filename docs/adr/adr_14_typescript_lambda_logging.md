@@ -87,4 +87,4 @@ Decision:
 
 ## Confirmation
 
-> `test/functions/logging.test.ts` fails a log call that passes more than one argument, an error, or a message that is not fixed text. `test/functions/logging.test.ts` checks that no email reaches the output and that the alarm text does. `test/api-stack.test.ts` checks that every API Lambda uses the JSON log format. PR #19 first implemented option 1 and replaced it with option 3 before merging.
+> Log calls go through `functions/helpers/typescript/log.ts`, which prints only listed messages and fields; `test/functions/logging.test.ts` fails other code that calls `console`. `test/functions/logging.test.ts` checks that no email reaches the output and that the alarm text does. `test/api-stack.test.ts` checks that every API Lambda uses the JSON log format. PR #19 first implemented option 1 and replaced it with option 3 before merging.

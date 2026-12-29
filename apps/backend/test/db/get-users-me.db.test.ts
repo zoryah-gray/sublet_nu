@@ -126,7 +126,7 @@ describe('GET /users/me handler', () => {
     const everything = [raw, ...logLines].join('\n');
     expect(everything).not.toContain(owner.email);
     expect(everything).not.toContain(owner.email.split('@')[0]);
-    expect(everything).toContain(`conflicting_sub=${owner.sub}`);
+    expect(everything).toContain(`"conflicting_sub":"${owner.sub}"`);
   });
 
   it('a pooled connection the server killed while idle still gives 200, 20 times in a row', async () => {

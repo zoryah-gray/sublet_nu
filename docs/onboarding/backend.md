@@ -66,7 +66,7 @@ The tests fail an API Lambda, or any TypeScript Lambda code for the last rule, t
 |---|---|
 | Call `requireAccessToken(event)` first inside `try` | [require-access-token.test.ts](../../apps/backend/test/functions/require-access-token.test.ts) |
 | Get its connection from `getPool()` inside `withConnectionRetry` | [api-route-conventions.test.ts](../../apps/backend/test/api-route-conventions.test.ts) |
-| Pass `console` one argument, with a fixed message and no error text ([conventions](../../apps/backend/docs/conventions.md)) | [logging.test.ts](../../apps/backend/test/functions/logging.test.ts) |
+| Log through `log()`, which prints only listed messages and fields ([conventions](../../apps/backend/docs/conventions.md)) | [logging.test.ts](../../apps/backend/test/functions/logging.test.ts) |
 
 ## Shared code
 
@@ -74,6 +74,7 @@ Shared handler code is in [functions/helpers](../../apps/backend/functions/helpe
 
 | File                      | Holds                                                                               |
 | ------------------------- | ----------------------------------------------------------------------------------- |
+| `log.ts` | The one way to log, with the lists of allowed messages and fields |
 | `require-access-token.ts` | Checks the token type, `sub` and email. **This is the JWT check inside the Lambda** |
 | `resolve-session.ts`      | Finds or creates the caller's `users` row and refuses a deleted one                 |
 | `connection-retry.ts`     | One retry after a lost connection; `STATEMENT_TIMEOUT_MS`                           |
@@ -85,7 +86,7 @@ Other shared code is here:
 | ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | [db/pool.ts](../../apps/backend/db/pool.ts)                                               | The one Postgres pool (`max: 1`), IAM login, TLS check. IAM is AWS Identity and Access Management; TLS is Transport Layer Security |
 | [functions/helpers/python/utils.py](../../apps/backend/functions/helpers/python/utils.py) | Python layer: database connection, IAM token, RDS certificate bundle                                                               |
-| [lib/runtime-constants.ts](../../apps/backend/lib/runtime-constants.ts)                   | Values used by both CDK and Lambda code: log strings, reserved concurrency, connect timeout                                      |
+| [lib/runtime-constants.ts](../../apps/backend/lib/runtime-constants.ts)                   | Values used by both CDK and Lambda code: log strings, reserved concurrency, connect timeout, CA bundle                                      |
 | [lib/lambda-helpers.ts](../../apps/backend/lib/lambda-helpers.ts)                         | Log groups, Python bundling, layer copies                                                                           |
 | [packages/shared/src](../../packages/shared/src/)                                         | Types and helpers shared with the frontend, including `avatarInitials`                                                             |
 

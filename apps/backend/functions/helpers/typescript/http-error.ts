@@ -1,6 +1,7 @@
 // The one error type handlers throw for an outcome the caller should see, and the one place that turns it (or anything
 // unexpected) into a response. Bodies carry a short machine-readable code only, never a message, email or driver text.
 import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyStructuredResultV2 } from 'aws-lambda';
+import { log } from './log';
 
 const SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS = 1;
 
@@ -52,11 +53,7 @@ export function errorResponse(err: unknown, event: APIGatewayProxyEventV2WithJWT
   }
   const { routeKey } = event;
   const apiRequestId = event.requestContext?.requestId;
-  if (status >= 500) {
-    console.error({ message: 'Request failed', status, errorCode: code, routeKey, apiRequestId, errorType });
-  } else {
-    console.warn({ message: 'Request failed', status, errorCode: code, routeKey, apiRequestId, errorType });
-  }
+  log(status >= 500 ? 'error' : 'warn', 'Request failed', { status, errorCode: code, routeKey, apiRequestId, errorType });
   const headers: Record<string, string> = code === 'service_unavailable' ? { 'retry-after': String(SERVICE_UNAVAILABLE_RETRY_AFTER_SECONDS) } : {};
   return jsonResponse(status, { error: code }, headers);
 }
