@@ -100,12 +100,12 @@ describe('ApiStack', () => {
     expect(reserved.reduce((sum, value) => sum + value, 0)).toBeLessThan(DB_CONNECTIONS_ALARM);
   });
 
-  it('writes every API Lambda log as JSON at INFO, with no logging library settings', () => {
+  it('writes every API Lambda log as JSON at INFO, with only the database settings', () => {
     const functions = Object.values(api.findResources('AWS::Lambda::Function'));
     expect(functions).toHaveLength(API_ROUTE_GROUPS.length);
     for (const fn of functions) {
       expect(fn.Properties.LoggingConfig).toMatchObject({ LogFormat: 'JSON', ApplicationLogLevel: 'INFO' });
-      expect(Object.keys(fn.Properties.Environment.Variables).filter((key) => key.startsWith('POWERTOOLS_'))).toEqual([]);
+      expect(Object.keys(fn.Properties.Environment.Variables).sort()).toEqual(['DB_HOST', 'DB_NAME', 'DB_PORT', 'DB_USER']);
     }
   });
 
