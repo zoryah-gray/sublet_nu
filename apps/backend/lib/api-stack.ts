@@ -14,7 +14,7 @@ import { Construct } from 'constructs';
 import { DB_IAM_USER } from './auth-stack';
 import { DB_NAME } from './data-stack';
 import { functionLogGroup } from './lambda-helpers';
-import { USERS_FN_RESERVED_CONCURRENCY } from './runtime-constants';
+import { CA_BUNDLE_PATH, USERS_FN_RESERVED_CONCURRENCY } from './runtime-constants';
 
 export interface ApiStackProps extends cdk.StackProps {
   vpc: ec2.IVpc;
@@ -23,9 +23,6 @@ export interface ApiStackProps extends cdk.StackProps {
   // AuthStack.audienceClientIds: every app client of the pool whose tokens the API accepts.
   audienceClientIds: string[];
 }
-
-// Amazon's public RDS root CAs; shared with the Python layer, copied into each bundle.
-const CA_BUNDLE_PATH = 'apps/backend/functions/helpers/python/rds-global-bundle.pem';
 
 interface ApiRoute {
   method: apigwv2.HttpMethod;

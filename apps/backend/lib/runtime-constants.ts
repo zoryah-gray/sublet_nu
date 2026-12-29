@@ -14,3 +14,8 @@ export const USERS_FN_RESERVED_CONCURRENCY = 10;
 
 /** TS Lambdas' connect budget, covering a cold VPC + TLS + IAM-token connect. ProvisionUserFn is separate (DB_CONNECT_TIMEOUT 4, inside Cognito's 5 s limit). UsersFn's timeout must exceed this plus STATEMENT_TIMEOUT_MS (test/api-stack.test.ts). */
 export const CONNECT_TIMEOUT_MS = 8000;
+
+/** Amazon's public RDS root CAs, shipped with every Lambda that connects to the database. utils.py and db-connection.mjs cannot import this and repeat the file name. */
+export const CA_BUNDLE_FILE = 'rds-global-bundle.pem';
+/** Where the bundle sits, from the repository root. */
+export const CA_BUNDLE_PATH = `apps/backend/functions/helpers/python/${CA_BUNDLE_FILE}`;

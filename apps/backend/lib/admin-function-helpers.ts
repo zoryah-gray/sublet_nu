@@ -10,13 +10,13 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { DB_NAME } from './data-stack';
 import { functionLogGroup } from './lambda-helpers';
+import { CA_BUNDLE_FILE, CA_BUNDLE_PATH } from './runtime-constants';
 
 export const MIGRATION_FUNCTIONS_RUNTIME = lambda.Runtime.NODEJS_24_X;
 
 const FUNCTION_DIR = path.join(__dirname, '../db/admin');
 const MIGRATIONS_DIR = path.join(__dirname, '../db/migrations');
-// The public RDS CA bundle the Python layer also uses for verify-full.
-const CA_BUNDLE = path.join(__dirname, '../functions/helpers/python/rds-global-bundle.pem');
+const CA_BUNDLE = path.join(__dirname, '../../..', CA_BUNDLE_PATH);
 
 const SHARED_FILES = ['package.json', 'package-lock.json', 'db-connection.mjs'];
 
@@ -55,7 +55,7 @@ export function migrationFunctionCode(handlerFile: string, includeMigrations: bo
     for (const name of [...SHARED_FILES, handlerFile]) {
       fs.copyFileSync(path.join(FUNCTION_DIR, name), path.join(outputDir, name));
     }
-    fs.copyFileSync(CA_BUNDLE, path.join(outputDir, 'rds-global-bundle.pem'));
+    fs.copyFileSync(CA_BUNDLE, path.join(outputDir, CA_BUNDLE_FILE));
     if (includeMigrations) {
       fs.mkdirSync(path.join(outputDir, 'migrations'));
       for (const name of migrationFiles()) {
@@ -68,7 +68,7 @@ export function migrationFunctionCode(handlerFile: string, includeMigrations: bo
   // Docker fallback: same steps, with db/migrations and the CA bundle mounted in.
   const dockerCommand = [
     `cp ${[...SHARED_FILES, handlerFile].join(' ')} /asset-output/`,
-    'cp /ca/rds-global-bundle.pem /asset-output/',
+    `cp /ca/${CA_BUNDLE_FILE} /asset-output/`,
     includeMigrations ? 'mkdir /asset-output/migrations && cp /migrations/*_*.mjs /asset-output/migrations/' : 'true',
     `cd /asset-output && HOME=/tmp ${npmCi}`,
   ].join(' && ');

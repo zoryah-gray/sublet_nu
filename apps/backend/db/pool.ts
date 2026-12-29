@@ -7,11 +7,9 @@ import { readFileSync } from 'fs';
 import * as path from 'path';
 import { Signer } from '@aws-sdk/rds-signer';
 import { Pool } from 'pg';
-import { CONNECT_TIMEOUT_MS } from '../lib/runtime-constants';
+import { CA_BUNDLE_FILE, CONNECT_TIMEOUT_MS } from '../lib/runtime-constants';
 
 const IDLE_TIMEOUT_MS = 30_000;
-// Amazon's public RDS root CAs; the bundle step in lib/api-stack.ts copies the file next to the handler.
-const CA_BUNDLE_FILE = 'rds-global-bundle.pem';
 
 let pool: Pool | undefined;
 
@@ -47,6 +45,7 @@ export function getPool(): Pool {
     user,
     database: requireEnv('DB_NAME'),
     password: () => signer.getAuthToken(),
+    // The bundling step in lib/api-stack.ts copies the file next to the handler.
     ssl: { ca: readFileSync(path.join(__dirname, CA_BUNDLE_FILE), 'utf8'), rejectUnauthorized: true },
     max: 1,
     connectionTimeoutMillis: CONNECT_TIMEOUT_MS,
