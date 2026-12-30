@@ -6,6 +6,6 @@
     "packages/*"
   ],
   "devDependencies": {
-    "aws-cdk": "^2.1147.0"
+    "aws-cdk": "^2.1153.0"
   }
 }
