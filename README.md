@@ -54,6 +54,8 @@ Run these steps from the repository root.
 
 ### Install
 
+`.nvmrc` sets the Node version for local development and CI (run `nvm use`). At the next Node upgrade, also change `NODE_LAMBDA_RUNTIME` in `apps/backend/lib/lambda-helpers.ts`, the `node:` images in the `Dockerfile` and `docker-compose.yml`, and `engines.node` in `apps/frontend/package.json`.
+
 Install the whole workspace:
 
 ```bash

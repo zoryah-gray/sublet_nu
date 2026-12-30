@@ -13,7 +13,7 @@ import * as rds from 'aws-cdk-lib/aws-rds';
 import { Construct } from 'constructs';
 import { DB_IAM_USER } from './auth-stack';
 import { DB_NAME } from './data-stack';
-import { functionLogGroup } from './lambda-helpers';
+import { functionLogGroup, NODE_LAMBDA_RUNTIME } from './lambda-helpers';
 import { CA_BUNDLE_PATH, USERS_FN_RESERVED_CONCURRENCY } from './runtime-constants';
 
 export interface ApiStackProps extends cdk.StackProps {
@@ -70,7 +70,7 @@ function createApiFunction(
   const fn = new NodejsFunction(scope, name, {
     entry: path.join(__dirname, '..', group.entry),
     handler: 'handler',
-    runtime: lambda.Runtime.NODEJS_22_X,
+    runtime: NODE_LAMBDA_RUNTIME,
     architecture: lambda.Architecture.X86_64,
     vpc,
     vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_ISOLATED },
@@ -90,7 +90,7 @@ function createApiFunction(
     loggingFormat: lambda.LoggingFormat.JSON,
     applicationLogLevelV2: lambda.ApplicationLogLevel.INFO,
     bundling: {
-      target: 'node22',
+      target: 'node26',
       // Bundle the AWS SDK too (default is to use the runtime's copy) so the signer version is pinned by the lockfile.
       externalModules: [],
       commandHooks: {

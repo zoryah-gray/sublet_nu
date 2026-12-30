@@ -6,6 +6,9 @@ import { execSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 
+// Named on purpose, not NODEJS_LATEST, so a CDK update never changes the runtime. Keep in step with .nvmrc, the Dockerfile, engines.node and the esbuild target in api-stack.ts (test/runtime-constants.test.ts checks all of them).
+export const NODE_LAMBDA_RUNTIME = lambda.Runtime.NODEJS_26_X;
+
 // Local test runs and Finder leave these in functions/; they must not ship.
 export const PACKAGING_JUNK = ['**/__pycache__', '**/*.pyc', '**/.DS_Store'];
 
