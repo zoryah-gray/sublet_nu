@@ -9,7 +9,7 @@ Required env:
   LIVE_API_URL           The ApiUrl stack output, no trailing slash.
   LIVE_COGNITO_DOMAIN    The CognitoDomainUrl stack output (https://<prefix>.auth.<region>.amazoncognito.com).
   LIVE_CLIENT_ID         The ApiTestClientId stack output.
-  LIVE_REFRESH_TOKEN     Refresh token for a domain-valid test user (runbook: docs/onboarding/backend.md).
+  LIVE_REFRESH_TOKEN     Refresh token for a domain-valid test user (runbook: apps/backend/README.md).
 Optional env:
   LIVE_EXPIRED_ACCESS_TOKEN   An access token past its 1 h life; the expired-token case skips without it.
 

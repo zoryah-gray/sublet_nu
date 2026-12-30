@@ -71,7 +71,7 @@ new MonitoringStack(app, `SubletNU-Monitoring-${environment}`, {
   userPool: auth.userPool,
   userPoolClient: auth.userPoolClient,
   httpApi: api.httpApi,
-  usersLogGroup: api.usersLogGroup,
+  apiLogGroups: api.logGroups,
 });
 
 // Permanent and read-only; scripts/reconcile-users.sh invokes it (monthly in CI).

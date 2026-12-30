@@ -4,10 +4,11 @@
 
 import { randomUUID } from 'crypto';
 import { Pool } from 'pg';
-import { HttpError } from '../../functions/http/http-error';
-import { resolveSession, type Queryable } from '../../functions/http/resolve-session';
+import { HttpError } from '../../functions/helpers/typescript/http-error';
+import { resolveSession, type Queryable } from '../../functions/helpers/typescript/resolve-session';
 import { EMAIL_CONFLICT_LOG } from '../../lib/runtime-constants';
 import { testDatabaseUrl, uniqueBase } from './test-database';
+import { captureLogs } from '../lambda-test-helpers';
 
 const DOMAIN = 'session.test.subletnu.invalid';
 const pool = new Pool({ connectionString: testDatabaseUrl(), max: 2 });
@@ -75,10 +76,7 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  logLines = [];
-  jest.spyOn(console, 'log').mockImplementation((line: string) => {
-    logLines.push(String(line));
-  });
+  logLines = captureLogs();
 });
 
 afterEach(() => {
@@ -109,7 +107,7 @@ describe('resolveSession', () => {
     expect(rows).toHaveLength(1);
     expect(id).toBe(rows[0].id);
     expect(rows[0].full_name).toBe('Ada Gray');
-    expect(logLines).toContain(`user-provisioned-by-api sub=${claims.sub}`);
+    expect(logLines.join('\n')).toContain(`"message":"user-provisioned-by-api","sub":"${claims.sub}"`);
   });
 
   it('two concurrent first requests for one sub both succeed with the same row', async () => {
@@ -150,7 +148,7 @@ describe('resolveSession', () => {
     expect(await resolveOutcome(recording().db, claims)).toBe('account_conflict');
     const logged = logLines.join('\n');
     expect(logged).toContain(EMAIL_CONFLICT_LOG);
-    expect(logged).toContain(`conflicting_sub=${ownerSub} old_row_deleted=false`);
+    expect(logged).toContain(`"conflicting_sub":"${ownerSub}","old_row_deleted":false`);
     expect(logged).not.toContain(claims.email);
     expect(logged).not.toContain(claims.email.split('@')[0]);
     expect(logged).not.toContain('Ada Gray');
@@ -162,7 +160,7 @@ describe('resolveSession', () => {
     const ownerSub = randomUUID();
     await insertUser(ownerSub, claims.email, true);
     expect(await resolveOutcome(recording().db, claims)).toBe('account_conflict');
-    expect(logLines.join('\n')).toContain(`conflicting_sub=${ownerSub} old_row_deleted=true`);
+    expect(logLines.join('\n')).toContain(`"conflicting_sub":"${ownerSub}","old_row_deleted":true`);
   });
 
   it('an email on a domain with no campus: 403, nothing written', async () => {

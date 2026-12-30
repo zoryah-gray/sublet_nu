@@ -2,9 +2,10 @@
 // (a failed PostConfirmation heals here); (3) a separate deleted_at check. ensure_user() returns the id of an existing
 // row whether or not it is soft-deleted and never revives it, so folding step 3 into step 2 lets a deleted user through.
 import { DatabaseError, type Pool } from 'pg';
-import { EMAIL_CONFLICT_LOG, PROVISIONING_DB_ERROR_LOG } from '../../lib/runtime-constants';
+import { EMAIL_CONFLICT_LOG, PROVISIONING_DB_ERROR_LOG } from '../../../lib/runtime-constants';
 import { isConnectionLoss } from './connection-retry';
 import { HttpError } from './http-error';
+import { log, type LogFields } from './log';
 import type { AccessClaims } from './require-access-token';
 
 const EMAIL_CONSTRAINT = 'users_email_key';
@@ -26,6 +27,8 @@ export type Queryable = Pick<Pool, 'query'>;
  */
 export async function resolveSession(pool: Queryable, claims: AccessClaims): Promise<string> {
   const { sub } = claims;
+  // Only a failed ensure_user may write the alarm text: a failed read leaves no user without a row.
+  let provisioning = false;
   try {
     const found = await pool.query<{ id: string; is_deleted: boolean }>(
       'SELECT id, deleted_at IS NOT NULL AS is_deleted FROM users WHERE cognito_sub = $1',
@@ -34,11 +37,13 @@ export async function resolveSession(pool: Queryable, claims: AccessClaims): Pro
     if (found.rows.length > 0) {
       return requireActive(found.rows[0].id, found.rows[0].is_deleted);
     }
+    provisioning = true;
     const userId = await provisionUser(pool, claims);
+    provisioning = false;
     const state = await pool.query<{ is_deleted: boolean }>('SELECT deleted_at IS NOT NULL AS is_deleted FROM users WHERE id = $1', [userId]);
     return requireActive(userId, state.rows[0]?.is_deleted ?? true);
   } catch (err) {
-    throw await classify(pool, claims, err);
+    throw await classify(pool, claims, err, provisioning);
   }
 }
 
@@ -61,70 +66,75 @@ function requireActive(userId: string, isDeleted: boolean): string {
  */
 async function provisionUser(pool: Queryable, claims: AccessClaims): Promise<string> {
   const created = await pool.query<{ id: string }>('SELECT ensure_user($1, $2, $3) AS id', [claims.sub, claims.email, claims.name]);
-  console.log(`user-provisioned-by-api sub=${claims.sub}`);
+  log('info', 'user-provisioned-by-api', { sub: claims.sub });
   return created.rows[0].id;
 }
 
 /**
- * Names the row that holds a conflicting email (its sub and whether it is soft-deleted), never the email. Same shape as post_confirmation.py.
+ * Names the row that holds a conflicting email (its sub and whether it is soft-deleted), never the email. Same names as post_confirmation.py.
  * Input: `pool` (Queryable), `email` (string)
- * Returns: `Promise<string>`: "conflicting_sub=<sub> old_row_deleted=<bool>", "conflicting_sub=none", or "conflicting_sub=unknown" when the lookup fails
+ * Returns: `Promise<LogFields>`: conflicting_sub and old_row_deleted; conflicting_sub is "none" for no row, "unknown" when the lookup fails
  */
-async function describeConflictOwner(pool: Queryable, email: string): Promise<string> {
+async function describeConflictOwner(pool: Queryable, email: string): Promise<LogFields> {
   try {
     const owner = await pool.query<{ cognito_sub: string; is_deleted: boolean }>(
       'SELECT cognito_sub::text, is_deleted FROM account_conflict_owner($1)',
       [email],
     );
     if (owner.rows.length === 0) {
-      return 'conflicting_sub=none';
+      return { conflicting_sub: 'none' };
     }
-    return `conflicting_sub=${owner.rows[0].cognito_sub} old_row_deleted=${owner.rows[0].is_deleted}`;
+    return { conflicting_sub: owner.rows[0].cognito_sub, old_row_deleted: owner.rows[0].is_deleted };
   } catch {
-    return 'conflicting_sub=unknown';
+    return { conflicting_sub: 'unknown' };
   }
 }
 
 /**
  * Turns anything thrown during resolution into the HttpError the caller sees, logging the cause.
- * Input: `pool` (Queryable), `claims` (AccessClaims), `err` (unknown)
+ * Input: `pool` (Queryable), `claims` (AccessClaims), `err` (unknown), `provisioning` (boolean): ensure_user was running
  * Returns: `Promise<HttpError>`
  */
-async function classify(pool: Queryable, claims: AccessClaims, err: unknown): Promise<HttpError> {
+async function classify(pool: Queryable, claims: AccessClaims, err: unknown, provisioning: boolean): Promise<HttpError> {
   if (err instanceof HttpError) {
     return err;
   }
   if (err instanceof DatabaseError) {
-    return classifyDatabaseError(pool, claims, err);
+    return classifyDatabaseError(pool, claims, err, provisioning);
   }
   const code = (err as { code?: unknown }).code;
   const transient = isConnectionLoss(err);
   // Name and errno code only: a driver message can carry hosts and addresses.
-  console.log(`Session resolution failed for sub=${claims.sub}: ${err instanceof Error ? err.name : typeof err} code=${typeof code === 'string' ? code : 'none'}${transient ? ' transient' : ''}`);
+  log('error', 'Session resolution failed', {
+    sub: claims.sub,
+    errorType: err instanceof Error ? err.name : typeof err,
+    code: typeof code === 'string' ? code : undefined,
+    transient,
+  });
   return new HttpError(transient ? 'service_unavailable' : 'internal_error', err);
 }
 
 /**
  * The Postgres-error half of classify.
- * Input: `pool` (Queryable), `claims` (AccessClaims), `err` (DatabaseError)
+ * Input: `pool` (Queryable), `claims` (AccessClaims), `err` (DatabaseError), `provisioning` (boolean)
  * Returns: `Promise<HttpError>`
  */
-async function classifyDatabaseError(pool: Queryable, claims: AccessClaims, err: DatabaseError): Promise<HttpError> {
+async function classifyDatabaseError(pool: Queryable, claims: AccessClaims, err: DatabaseError, provisioning: boolean): Promise<HttpError> {
   const { sub } = claims;
   if (err.code === UNIQUE_VIOLATION_SQLSTATE && err.constraint === EMAIL_CONSTRAINT) {
-    console.log(`Provisioning unique violation for sub=${sub}: ${EMAIL_CONFLICT_LOG} ${await describeConflictOwner(pool, claims.email)}`);
+    log('warn', `Provisioning unique violation: ${EMAIL_CONFLICT_LOG}`, { sub, ...(await describeConflictOwner(pool, claims.email)) });
     return new HttpError('account_conflict');
   }
   if (err.code === UNIQUE_VIOLATION_SQLSTATE && err.constraint === DISPLAY_NAME_CONSTRAINT) {
-    console.log(`${PROVISIONING_DB_ERROR_LOG} for sub=${sub}: UniqueViolation constraint=${err.constraint} transient`);
+    log('error', PROVISIONING_DB_ERROR_LOG, { sub, pgcode: err.code, constraint: err.constraint, transient: true });
     return new HttpError('service_unavailable', err);
   }
   if (err.code === NO_CAMPUS_SQLSTATE) {
-    console.log(`Provisioning refused for sub=${sub}: no campus for the email domain`);
+    log('warn', 'Provisioning refused: no campus for the email domain', { sub });
     return new HttpError('forbidden');
   }
   const transient = isConnectionLoss(err) || (err.code !== undefined && TRANSIENT_SQLSTATES.has(err.code));
   // SQLSTATE and constraint only: Postgres messages can embed the failing row.
-  console.log(`${PROVISIONING_DB_ERROR_LOG} for sub=${sub}: DatabaseError pgcode=${err.code}${err.constraint ? ` constraint=${err.constraint}` : ''}${transient ? ' transient' : ''}`);
+  log('error', provisioning ? PROVISIONING_DB_ERROR_LOG : 'Session query failed', { sub, pgcode: err.code, constraint: err.constraint, transient });
   return new HttpError(transient ? 'service_unavailable' : 'internal_error', err);
 }

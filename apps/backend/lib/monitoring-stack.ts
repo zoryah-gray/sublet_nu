@@ -19,7 +19,8 @@ export interface MonitoringStackProps extends cdk.StackProps {
   userPool: cognito.IUserPool;
   userPoolClient: cognito.IUserPoolClient;
   httpApi: apigwv2.IHttpApi;
-  usersLogGroup: logs.ILogGroup;
+  // ApiStack.logGroups: by route group id.
+  apiLogGroups: Readonly<Record<string, logs.ILogGroup>>;
 }
 
 const METRIC_NAMESPACE = 'SubletNU';
@@ -30,7 +31,7 @@ const API_5XX_PERCENT_ALARM = 1;
 const API_5XX_MIN_REQUESTS = 20;
 const API_5XX_LOW_TRAFFIC_COUNT = 5;
 // t4g.micro allows roughly 80-110 connections (RDS formula); 60 is the audit's connection budget.
-const DB_CONNECTIONS_ALARM = 60;
+export const DB_CONNECTIONS_ALARM = 60;
 // 10% of the 20 GiB allocated in DataStack.
 const FREE_STORAGE_ALARM_BYTES = 2 * 1024 ** 3;
 
@@ -38,7 +39,7 @@ const FREE_STORAGE_ALARM_BYTES = 2 * 1024 ** 3;
 export class MonitoringStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props: MonitoringStackProps) {
     super(scope, id, props);
-    const { alertsTopic, dbInstance, provisionUserFn, provisionUserLogGroup, preTokenGenerationFn, userPool, userPoolClient, httpApi, usersLogGroup } = props;
+    const { alertsTopic, dbInstance, provisionUserFn, provisionUserLogGroup, preTokenGenerationFn, userPool, userPoolClient, httpApi, apiLogGroups } = props;
 
     cdk.Tags.of(this).add('Project', 'SubletNU');
 
@@ -62,6 +63,19 @@ export class MonitoringStack extends cdk.Stack {
         metricValue: '1',
       });
       return new cloudwatch.Metric({ namespace: METRIC_NAMESPACE, metricName, statistic: 'Sum', period: FIVE_MINUTES });
+    };
+
+    /**
+     * For a string that ProvisionUserFn and every API route group log: a filter on each group, all feeding one metric.
+     * Input: `name` (string, the filter id stem), `metricName` (string), `text` (string)
+     * Returns: `cloudwatch.IMetric`
+     */
+    const provisioningLogCount = (name: string, metricName: string, text: string): cloudwatch.IMetric => {
+      for (const [groupId, logGroup] of Object.entries(apiLogGroups)) {
+        // The users filters have no suffix: a changed ID would replace a deployed filter.
+        logCount(`Api${name}Filter${groupId === 'users' ? '' : `-${groupId}`}`, metricName, text, logGroup);
+      }
+      return logCount(`${name}Filter`, metricName, text);
     };
 
     alarm('DbConnectionsHigh', {
@@ -124,8 +138,8 @@ export class MonitoringStack extends cdk.Stack {
     });
 
     alarm('ProvisioningDbError', {
-      alarmDescription: 'ProvisionUserFn logged a database error. Run scripts/reconcile-users.sh.',
-      metric: logCount('ProvisioningDbErrorFilter', 'ProvisioningDbErrors', PROVISIONING_DB_ERROR_LOG),
+      alarmDescription: 'ProvisionUserFn or the API logged a provisioning database error. Run scripts/reconcile-users.sh.',
+      metric: provisioningLogCount('ProvisioningDbError', 'ProvisioningDbErrors', PROVISIONING_DB_ERROR_LOG),
       threshold: 0,
       comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
       evaluationPeriods: 1,
@@ -133,11 +147,7 @@ export class MonitoringStack extends cdk.Stack {
 
     alarm('AccountEmailConflict', {
       alarmDescription: 'A sign-up hit users_email_key: the email belongs to another Cognito sub (ADR 10).',
-      // The trigger and the API log the same string; both filters feed this one metric.
-      metric: (() => {
-        logCount('ApiEmailConflictFilter', 'AccountEmailConflicts', EMAIL_CONFLICT_LOG, usersLogGroup);
-        return logCount('EmailConflictFilter', 'AccountEmailConflicts', EMAIL_CONFLICT_LOG);
-      })(),
+      metric: provisioningLogCount('EmailConflict', 'AccountEmailConflicts', EMAIL_CONFLICT_LOG),
       threshold: 0,
       comparisonOperator: cloudwatch.ComparisonOperator.GREATER_THAN_THRESHOLD,
       evaluationPeriods: 1,

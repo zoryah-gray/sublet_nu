@@ -9,16 +9,18 @@ import * as path from 'path';
 // Local test runs and Finder leave these in functions/; they must not ship.
 export const PACKAGING_JUNK = ['**/__pycache__', '**/*.pyc', '**/.DS_Store'];
 
-const LAYER_DIR = path.join(__dirname, '../functions/layer');
+// The layer zip must have python/ at its root (Lambda extracts it to /opt/python), so the asset is its parent.
+const LAYER_DIR = path.join(__dirname, '../functions/helpers');
 
 /**
- * A fresh copy of the utils layer (functions/layer/python). Each stack gets its own: importing another stack's layer ARN would block that stack from ever publishing a new version.
+ * A fresh copy of the utils layer (functions/helpers/python). Each stack gets its own: importing another stack's layer ARN would block that stack from ever publishing a new version.
  * Input: `scope` (Construct), `description` (string)
  * Returns: `lambda.LayerVersion`
  */
 export function utilsLayerCopy(scope: Construct, description: string): lambda.LayerVersion {
   return new lambda.LayerVersion(scope, 'UtilsLayer', {
-    code: lambda.Code.fromAsset(LAYER_DIR, { exclude: PACKAGING_JUNK }),
+    // Only python/ ships: the other folders under helpers/ belong to other runtimes.
+    code: lambda.Code.fromAsset(LAYER_DIR, { exclude: ['*', '!python', '!python/**', ...PACKAGING_JUNK] }),
     compatibleRuntimes: [lambda.Runtime.PYTHON_3_12],
     compatibleArchitectures: [lambda.Architecture.X86_64],
     description,
@@ -26,17 +28,17 @@ export function utilsLayerCopy(scope: Construct, description: string): lambda.La
 }
 
 /**
- * Lambda code for one Python handler plus its directory's requirements.txt (psycopg2-binary isn't in the utils layer). Bundles with local pip when possible, else in the Lambda Python 3.12 image.
- * Input: `functionDir` (string, absolute), `handlerFile` (string)
+ * Lambda code for a directory's Python handlers plus its requirements.txt (psycopg2-binary isn't in the utils layer). Bundles with local pip when possible, else in the Lambda Python 3.12 image.
+ * Input: `functionDir` (string, absolute), `handlerFiles` (string[]), `exclude` (string[], source files that don't affect the asset)
  * Returns: `lambda.Code`
  */
-export function pythonFunctionCode(functionDir: string, handlerFile: string): lambda.Code {
+export function pythonFunctionCode(functionDir: string, handlerFiles: string[], exclude: string[] = []): lambda.Code {
   return lambda.Code.fromAsset(functionDir, {
-    exclude: PACKAGING_JUNK,
+    exclude: [...exclude, ...PACKAGING_JUNK],
     bundling: {
       image: lambda.Runtime.PYTHON_3_12.bundlingImage,
       platform: 'linux/amd64',
-      command: ['bash', '-c', `pip install -r requirements.txt -t /asset-output && cp ${handlerFile} /asset-output`],
+      command: ['bash', '-c', `pip install -r requirements.txt -t /asset-output && cp ${handlerFiles.join(' ')} /asset-output`],
       local: {
         tryBundle(outputDir: string): boolean {
           try {
@@ -45,7 +47,7 @@ export function pythonFunctionCode(functionDir: string, handlerFile: string): la
                 '--implementation cp --python-version 3.12 --only-binary=:all: --no-cache-dir --quiet',
               { cwd: functionDir, stdio: 'inherit' },
             );
-            fs.copyFileSync(path.join(functionDir, handlerFile), path.join(outputDir, handlerFile));
+            for (const file of handlerFiles) fs.copyFileSync(path.join(functionDir, file), path.join(outputDir, file));
             return true;
           } catch {
             return false;

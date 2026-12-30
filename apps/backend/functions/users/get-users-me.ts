@@ -3,10 +3,10 @@ import type { APIGatewayProxyEventV2WithJWTAuthorizer, APIGatewayProxyStructured
 import type { Pool } from 'pg';
 import type { User } from '@sublet-nu/shared/types';
 import { getPool } from '../../db/pool';
-import { withConnectionRetry } from '../http/connection-retry';
-import { errorResponse, HttpError, jsonResponse } from '../http/http-error';
-import { requireAccessToken } from '../http/require-access-token';
-import { resolveSession } from '../http/resolve-session';
+import { withConnectionRetry } from '../helpers/typescript/connection-retry';
+import { errorResponse, HttpError, jsonResponse } from '../helpers/typescript/http-error';
+import { requireAccessToken } from '../helpers/typescript/require-access-token';
+import { resolveSession } from '../helpers/typescript/resolve-session';
 
 /**
  * Reads the caller's row by the id resolveSession returned (scoped in SQL, never by a request field). A row deleted since the session check is a 403.
@@ -26,12 +26,12 @@ async function readOwnUser(pool: Pool, userId: string): Promise<User> {
 
 /**
  * Lambda entry point.
- * Input: `event` (APIGatewayProxyEventV2WithJWTAuthorizer), `context` (Pick<Context, 'getRemainingTimeInMillis'>)
+ * Input: `event` (APIGatewayProxyEventV2WithJWTAuthorizer), `context` (Context)
  * Returns: `Promise<APIGatewayProxyStructuredResultV2>`: 200 with the caller's `User`, or the mapped error
  */
 export async function handler(
   event: APIGatewayProxyEventV2WithJWTAuthorizer,
-  context: Pick<Context, 'getRemainingTimeInMillis'>,
+  context: Context,
 ): Promise<APIGatewayProxyStructuredResultV2> {
   try {
     const claims = requireAccessToken(event);
@@ -39,6 +39,6 @@ export async function handler(
     const user = await withConnectionRetry(async () => readOwnUser(pool, await resolveSession(pool, claims)), () => context.getRemainingTimeInMillis());
     return jsonResponse(200, user);
   } catch (err) {
-    return errorResponse(err);
+    return errorResponse(err, event);
   }
 }

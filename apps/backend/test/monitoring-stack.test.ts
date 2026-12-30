@@ -25,7 +25,7 @@ function synth(): { backend: Template; auth: Template; monitoring: Template } {
     userPool: auth.userPool,
     userPoolClient: auth.userPoolClient,
     httpApi: api.httpApi,
-    usersLogGroup: api.usersLogGroup,
+    apiLogGroups: api.logGroups,
   });
   return { backend: Template.fromStack(backend), auth: Template.fromStack(auth), monitoring: Template.fromStack(monitoring) };
 }
@@ -90,16 +90,19 @@ describe('MonitoringStack', () => {
     expect(metricNames.sort()).toEqual(['5xx', 'Count']);
   });
 
-  it('counts the account-conflict string in the API log group too, feeding the same metric', () => {
+  it.each([
+    [EMAIL_CONFLICT_LOG, 'AccountEmailConflicts'],
+    [PROVISIONING_DB_ERROR_LOG, 'ProvisioningDbErrors'],
+  ])('counts "%s" in the API log group too, feeding %s', (text, metricName) => {
     monitoring.hasResourceProperties('AWS::Logs::MetricFilter', {
-      FilterPattern: `"${EMAIL_CONFLICT_LOG}"`,
+      FilterPattern: `"${text}"`,
       LogGroupName: { 'Fn::ImportValue': Match.stringLikeRegexp('UsersFnLogs') },
-      MetricTransformations: [Match.objectLike({ MetricName: 'AccountEmailConflicts', MetricNamespace: 'SubletNU' })],
+      MetricTransformations: [Match.objectLike({ MetricName: metricName, MetricNamespace: 'SubletNU' })],
     });
   });
 
   it('filters ProvisionUserFn logs for the two provisioning strings, creating no new log groups', () => {
-    monitoring.resourceCountIs('AWS::Logs::MetricFilter', 3);
+    monitoring.resourceCountIs('AWS::Logs::MetricFilter', 4);
     for (const text of [PROVISIONING_DB_ERROR_LOG, EMAIL_CONFLICT_LOG]) {
       monitoring.hasResourceProperties('AWS::Logs::MetricFilter', {
         FilterPattern: `"${text}"`,

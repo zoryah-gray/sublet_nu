@@ -1,7 +1,8 @@
 import { DatabaseError } from 'pg';
-import { isConnectionLoss, RETRY_MIN_REMAINING_MS, withConnectionRetry } from '../../functions/http/connection-retry';
+import { isConnectionLoss, RETRY_MIN_REMAINING_MS, withConnectionRetry } from '../../functions/helpers/typescript/connection-retry';
 import { CONNECT_TIMEOUT_MS } from '../../lib/runtime-constants';
-import { HttpError } from '../../functions/http/http-error';
+import { HttpError } from '../../functions/helpers/typescript/http-error';
+import { captureLogs } from '../lambda-test-helpers';
 
 /** A DatabaseError with a given SQLSTATE, as pg would raise it. */
 function pgError(code: string): DatabaseError {
@@ -34,7 +35,7 @@ describe('isConnectionLoss', () => {
 });
 
 describe('withConnectionRetry', () => {
-  beforeEach(() => jest.spyOn(console, 'log').mockImplementation(() => undefined));
+  beforeEach(() => captureLogs());
   afterEach(() => jest.restoreAllMocks());
 
   it('retries exactly once after connection loss and returns the second result', async () => {

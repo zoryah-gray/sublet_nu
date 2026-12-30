@@ -1,7 +1,8 @@
 import { Match, Template } from 'aws-cdk-lib/assertions';
-import { ApiStack, REQUIRED_ACCESS_SCOPE } from '../lib/api-stack';
+import { API_ROUTE_GROUPS, ApiStack, REQUIRED_ACCESS_SCOPE } from '../lib/api-stack';
+import { DB_CONNECTIONS_ALARM } from '../lib/monitoring-stack';
 import { CONNECT_TIMEOUT_MS, USERS_FN_RESERVED_CONCURRENCY } from '../lib/runtime-constants';
-import { STATEMENT_TIMEOUT_MS } from '../functions/http/connection-retry';
+import { STATEMENT_TIMEOUT_MS } from '../functions/helpers/typescript/connection-retry';
 import { AuthStack, type DeployEnvironment } from '../lib/auth-stack';
 import { DataStack } from '../lib/data-stack';
 import { TEST_ENV, testApp } from './cdk-test-app';
@@ -69,6 +70,42 @@ describe('ApiStack', () => {
     expect(clients.length).toBeGreaterThan(0);
     for (const client of clients) {
       expect(client.Properties.AllowedOAuthScopes).toContain(REQUIRED_ACCESS_SCOPE);
+    }
+  });
+
+  it('serves exactly the routes in the table', () => {
+    const served = Object.values(api.findResources('AWS::ApiGatewayV2::Route')).map((route) => route.Properties.RouteKey);
+    const expected = API_ROUTE_GROUPS.flatMap((group) => group.routes.map((route) => `${route.method} ${route.path}`));
+    expect(served.sort()).toEqual(expected.sort());
+  });
+
+  // A group has one handler and nothing dispatches on the route, so a second route would run the first one's code.
+  it('gives each group one route until in-Lambda routing exists', () => {
+    for (const group of API_ROUTE_GROUPS) expect(group.routes).toHaveLength(1);
+  });
+
+  it('has no duplicate group id, integration id or route in the table', () => {
+    for (const values of [
+      API_ROUTE_GROUPS.map((group) => group.id),
+      API_ROUTE_GROUPS.map((group) => group.integrationId),
+      API_ROUTE_GROUPS.flatMap((group) => group.routes.map((route) => `${route.method} ${route.path}`)),
+    ]) {
+      expect(new Set(values).size).toBe(values.length);
+    }
+  });
+
+  it('reserves less concurrency across all route groups than the DB connections alarm', () => {
+    const reserved = Object.values(api.findResources('AWS::Lambda::Function')).map((fn) => fn.Properties.ReservedConcurrentExecutions);
+    expect(reserved).toEqual(API_ROUTE_GROUPS.map((group) => group.reservedConcurrency));
+    expect(reserved.reduce((sum, value) => sum + value, 0)).toBeLessThan(DB_CONNECTIONS_ALARM);
+  });
+
+  it('writes every API Lambda log as JSON at INFO, with only the database settings', () => {
+    const functions = Object.values(api.findResources('AWS::Lambda::Function'));
+    expect(functions).toHaveLength(API_ROUTE_GROUPS.length);
+    for (const fn of functions) {
+      expect(fn.Properties.LoggingConfig).toMatchObject({ LogFormat: 'JSON', ApplicationLogLevel: 'INFO' });
+      expect(Object.keys(fn.Properties.Environment.Variables).sort()).toEqual(['DB_HOST', 'DB_NAME', 'DB_PORT', 'DB_USER']);
     }
   });
 

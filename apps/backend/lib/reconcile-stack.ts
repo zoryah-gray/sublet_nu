@@ -34,7 +34,7 @@ export class ReconcileStack extends cdk.Stack {
       runtime: lambda.Runtime.PYTHON_3_12,
       architecture: lambda.Architecture.X86_64,
       handler: 'users_subs_list.lambda_handler',
-      code: pythonFunctionCode(RECONCILE_DIR, 'users_subs_list.py'),
+      code: pythonFunctionCode(RECONCILE_DIR, ['users_subs_list.py']),
       layers: [utilsLayerCopy(this, 'SubletNU shared Python helpers (copy for ReconcileStack)')],
       vpc,
       vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_ISOLATED },

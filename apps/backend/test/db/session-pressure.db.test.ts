@@ -7,8 +7,9 @@
 
 import { randomUUID } from 'crypto';
 import { Pool } from 'pg';
-import { HttpError } from '../../functions/http/http-error';
-import { resolveSession } from '../../functions/http/resolve-session';
+import { HttpError } from '../../functions/helpers/typescript/http-error';
+import { resolveSession } from '../../functions/helpers/typescript/resolve-session';
+import { captureLogs } from '../lambda-test-helpers';
 import { USERS_FN_RESERVED_CONCURRENCY } from '../../lib/runtime-constants';
 import { testDatabaseUrl, uniqueBase } from './test-database';
 
@@ -75,7 +76,7 @@ beforeAll(async () => {
   await admin.query('DELETE FROM users WHERE email LIKE $1', [`%@${DOMAIN}`]);
   await admin.query('DELETE FROM campuses WHERE email_domain = $1', [DOMAIN]);
   await admin.query("INSERT INTO campuses (name, email_domain) VALUES ('Pressure test campus', $1)", [DOMAIN]);
-  jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  captureLogs();
 });
 
 afterAll(async () => {

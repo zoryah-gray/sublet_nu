@@ -1,6 +1,9 @@
+import * as fs from 'fs';
+import * as path from 'path';
 import type { APIGatewayProxyEventV2WithJWTAuthorizer } from 'aws-lambda';
-import { HttpError } from '../../functions/http/http-error';
-import { requireAccessToken } from '../../functions/http/require-access-token';
+import { HttpError } from '../../functions/helpers/typescript/http-error';
+import { requireAccessToken } from '../../functions/helpers/typescript/require-access-token';
+import { apiLambdaFiles, BACKEND } from '../lambda-test-helpers';
 
 const SUB = '8f2c1b9e-3d4a-4e5f-9a6b-7c8d9e0f1a2b';
 
@@ -64,5 +67,14 @@ describe('requireAccessToken', () => {
 
   it('rejects an event with no authorizer context at all', () => {
     expect(outcome(eventWith(undefined))).toBe('unauthorized');
+  });
+});
+
+// A Lambda that skips the check loses the sub and email validation; the Gateway scope check still rejects ID tokens.
+describe('every API Lambda', () => {
+  const starts = /export async function handler\([^)]*\)[^{]*\{\s*try\s*\{\s*const claims = requireAccessToken\(event\);/;
+
+  it.each(apiLambdaFiles().map((file) => [path.relative(BACKEND, file), file]))('%s checks the token before anything else', (_name, file) => {
+    expect(fs.readFileSync(file, 'utf8')).toMatch(starts);
   });
 });

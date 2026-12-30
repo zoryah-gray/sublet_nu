@@ -7,6 +7,7 @@ import { Pool } from 'pg';
 import { getPool } from '../../db/pool';
 import { handler } from '../../functions/users/get-users-me';
 import { testDatabaseUrl, uniqueBase } from './test-database';
+import { captureLogs, lambdaContext } from '../lambda-test-helpers';
 
 jest.mock('../../db/pool', () => ({ getPool: jest.fn() }));
 
@@ -38,7 +39,7 @@ function accessClaims(overrides: Record<string, string> = {}): Record<string, st
  * Returns: `Promise<`: status, parsed body (never an empty string), raw body and headers
  */
 async function call(claims: Record<string, string>): Promise<{ status: number; body: Record<string, string>; raw: string; headers: Record<string, string> }> {
-  const result = (await handler(eventWith(claims), { getRemainingTimeInMillis: () => 15_000 })) as { statusCode: number; body: string; headers: Record<string, string> };
+  const result = (await handler(eventWith(claims), lambdaContext())) as { statusCode: number; body: string; headers: Record<string, string> };
   return { status: result.statusCode, body: JSON.parse(result.body), raw: result.body, headers: result.headers };
 }
 
@@ -49,11 +50,8 @@ beforeAll(async () => {
 });
 
 beforeEach(() => {
-  logLines = [];
+  logLines = captureLogs();
   (getPool as jest.Mock).mockReset().mockReturnValue(pool);
-  jest.spyOn(console, 'log').mockImplementation((line: string) => {
-    logLines.push(String(line));
-  });
 });
 
 afterEach(() => {
@@ -128,7 +126,7 @@ describe('GET /users/me handler', () => {
     const everything = [raw, ...logLines].join('\n');
     expect(everything).not.toContain(owner.email);
     expect(everything).not.toContain(owner.email.split('@')[0]);
-    expect(everything).toContain(`conflicting_sub=${owner.sub}`);
+    expect(everything).toContain(`"conflicting_sub":"${owner.sub}"`);
   });
 
   it('a pooled connection the server killed while idle still gives 200, 20 times in a row', async () => {
