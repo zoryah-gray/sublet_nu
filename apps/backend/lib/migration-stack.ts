@@ -8,8 +8,7 @@ import { Construct } from 'constructs';
 import { DeployEnvironment } from './auth-stack';
 import { DB_NAME } from './data-stack';
 import { migrationFunctionCode } from './admin-function-helpers';
-import { NODE_LAMBDA_RUNTIME } from './lambda-helpers';
-import { functionLogGroup } from './lambda-helpers';
+import { functionLogGroup, NODE_LAMBDA_RUNTIME } from './lambda-helpers';
 
 export interface MigrationStackProps extends cdk.StackProps {
   environment: DeployEnvironment;
