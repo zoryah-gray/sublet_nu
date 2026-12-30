@@ -7,7 +7,8 @@ import * as rds from 'aws-cdk-lib/aws-rds';
 import { Construct } from 'constructs';
 import { DeployEnvironment } from './auth-stack';
 import { DB_NAME } from './data-stack';
-import { MIGRATION_FUNCTIONS_RUNTIME, migrationFunctionCode } from './admin-function-helpers';
+import { migrationFunctionCode } from './admin-function-helpers';
+import { NODE_LAMBDA_RUNTIME } from './lambda-helpers';
 import { functionLogGroup } from './lambda-helpers';
 
 export interface MigrationStackProps extends cdk.StackProps {
@@ -34,7 +35,7 @@ export class MigrationStack extends cdk.Stack {
     // Same network pattern as ProvisionUserFn: isolated subnets, outbound only to
     // the DB rule below (the IAM token is signed locally, no AWS API call).
     const migrationRunnerFn = new lambda.Function(this, 'MigrationRunnerFn', {
-      runtime: MIGRATION_FUNCTIONS_RUNTIME,
+      runtime: NODE_LAMBDA_RUNTIME,
       architecture: lambda.Architecture.X86_64,
       handler: 'migration-runner.handler',
       code: migrationFunctionCode('migration-runner.mjs', true),

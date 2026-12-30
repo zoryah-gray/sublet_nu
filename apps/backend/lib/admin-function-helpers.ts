@@ -9,10 +9,8 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { DB_NAME } from './data-stack';
-import { functionLogGroup } from './lambda-helpers';
+import { functionLogGroup, NODE_LAMBDA_RUNTIME } from './lambda-helpers';
 import { CA_BUNDLE_FILE, CA_BUNDLE_PATH } from './runtime-constants';
-
-export const MIGRATION_FUNCTIONS_RUNTIME = lambda.Runtime.NODEJS_24_X;
 
 const FUNCTION_DIR = path.join(__dirname, '../db/admin');
 const MIGRATIONS_DIR = path.join(__dirname, '../db/migrations');
@@ -77,7 +75,7 @@ export function migrationFunctionCode(handlerFile: string, includeMigrations: bo
     assetHashType: cdk.AssetHashType.CUSTOM,
     assetHash: contentHash(handlerFile, includeMigrations),
     bundling: {
-      image: MIGRATION_FUNCTIONS_RUNTIME.bundlingImage,
+      image: NODE_LAMBDA_RUNTIME.bundlingImage,
       command: ['bash', '-c', dockerCommand],
       volumes: [
         { hostPath: MIGRATIONS_DIR, containerPath: '/migrations' },
@@ -137,7 +135,7 @@ export function masterSqlFunction(scope: Construct, props: MasterSqlFunctionProp
   });
 
   const fn = new lambda.Function(scope, functionId, {
-    runtime: MIGRATION_FUNCTIONS_RUNTIME,
+    runtime: NODE_LAMBDA_RUNTIME,
     architecture: lambda.Architecture.X86_64,
     handler: `${handlerFile.replace(/\.mjs$/, '')}.handler`,
     code: migrationFunctionCode(handlerFile, false),

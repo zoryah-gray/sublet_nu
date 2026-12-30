@@ -124,7 +124,7 @@ describe('ApiStack', () => {
   });
 
   it('reserves 10 concurrent executions for UsersFn (one DB connection each)', () => {
-    api.hasResourceProperties('AWS::Lambda::Function', { ReservedConcurrentExecutions: 10, Runtime: 'nodejs22.x', Timeout: 15 });
+    api.hasResourceProperties('AWS::Lambda::Function', { ReservedConcurrentExecutions: 10, Runtime: 'nodejs26.x', Timeout: 15 });
   });
 
   it('gives UsersFn a Lambda timeout longer than one worst-case attempt (connect timeout + statement timeout)', () => {

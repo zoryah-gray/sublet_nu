@@ -1,7 +1,7 @@
 services:
   # Development — hot reload, source mounted from host
   dev:
-    image: node:22-alpine
+    image: node:26-alpine
     # Mount the whole workspace (not just apps/frontend) so npm workspace
     # hoisting resolves packages/shared and the root-hoisted node_modules;
     # working_dir just moves where `npm run dev` actually executes from.

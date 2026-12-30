@@ -42,7 +42,7 @@ The permanent Lambda functions are below. "VPC" means the function runs in the i
 | `MigrationRunnerFn`    | [migration-runner.mjs](../../apps/backend/db/admin/migration-runner.mjs)             | Manual invoke only              | 512 MB, 5 min   | Yes | `migrator_role`    |
 | `UsersSubsListFn`      | [users_subs_list.py](../../apps/backend/functions/reconcile/users_subs_list.py)      | `reconcile-users.sh`            | 256 MB, 15 s    | Yes | `reconcile_reader` |
 
-Runtimes are Python 3.12 for `.py`, Node.js 22 for `UsersFn` and Node.js 24 for `.mjs`. All are x86_64.
+Runtimes are Python 3.12 for `.py`, Node.js 26 for `.ts` and `.mjs` (`UsersFn` and the migration functions). All are x86_64.
 
 ## API routes
 
@@ -87,7 +87,7 @@ Other shared code is here:
 | [db/pool.ts](../../apps/backend/db/pool.ts)                                               | The one Postgres pool (`max: 1`), IAM login, TLS check. IAM is AWS Identity and Access Management; TLS is Transport Layer Security |
 | [functions/helpers/python/utils.py](../../apps/backend/functions/helpers/python/utils.py) | Python layer: database connection, IAM token, RDS certificate bundle                                                               |
 | [lib/runtime-constants.ts](../../apps/backend/lib/runtime-constants.ts)                   | Values used by both CDK and Lambda code: log strings, reserved concurrency, connect timeout, CA bundle                                      |
-| [lib/lambda-helpers.ts](../../apps/backend/lib/lambda-helpers.ts)                         | Log groups, Python bundling, layer copies                                                                           |
+| [lib/lambda-helpers.ts](../../apps/backend/lib/lambda-helpers.ts)                         | Log groups, Node runtime, Python bundling, layer copies                                                                         |
 | [packages/shared/src](../../packages/shared/src/)                                         | Types and helpers shared with the frontend, including `avatarInitials`                                                             |
 
 ## Database
