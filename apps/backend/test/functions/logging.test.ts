@@ -75,6 +75,17 @@ function errorLine(lines: string[]): Record<string, unknown> {
   return JSON.parse(found[0]);
 }
 
+/**
+ * Never called: `npm run typecheck` fails here if log() ever accepts an unlisted message or field.
+ * Returns: `void`
+ */
+export function typecheckOnly(): void {
+  // @ts-expect-error: a message outside the list
+  log('info', `Signed up ${CLAIMS.sub}`);
+  // @ts-expect-error: a field outside the list
+  log('info', 'Request failed', { email: EMAIL });
+}
+
 describe('log calls', () => {
   it('go through log(): no other TypeScript Lambda code writes to the output', () => {
     const offenders = [...tsFiles(FUNCTIONS), ...tsFiles(path.join(BACKEND, 'db'))]
@@ -82,16 +93,6 @@ describe('log calls', () => {
       .map((file) => path.relative(BACKEND, file));
     expect(offenders).toEqual([]);
     expect(DIRECT_OUTPUT.test(fs.readFileSync(LOG_FILE, 'utf8'))).toBe(true);
-  });
-
-  it('accept only listed messages and fields', () => {
-    const rejected = () => {
-      // @ts-expect-error: a message outside the list
-      log('info', `Signed up ${CLAIMS.sub}`);
-      // @ts-expect-error: a field outside the list
-      log('info', 'Request failed', { email: EMAIL });
-    };
-    expect(rejected).toBeDefined();
   });
 });
 
